@@ -1,0 +1,1452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>STORM Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+/* Layout: one screen. Three photon images in a row (camera -> normal microscope -> super-resolution),
+   one control bar underneath. Dark like acquisition software; images stay on black in both themes. */
+:root {
+  --bg: #0a0e13; --panel: #111821; --panel-2: #18222f; --line: #243243;
+  --fg: #e1e8f0; --muted: #8b9aac;
+  --accent: #ff4f6e; --accent-soft: rgba(255, 79, 110, .16); --truth: #4fd1e8; --good: #5fd39a; --warn: #f2c14e;
+  --f-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --f-math: "STIX Two Text", "Times New Roman", serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) { --bg: #eef1f5; --panel: #ffffff; --panel-2: #f3f5f8; --line: #d3dae3; --fg: #15202c; --muted: #576577;
+    --accent: #d81f45; --accent-soft: rgba(216, 31, 69, .10); --truth: #0a8fa8; --good: #1c9a5c; --warn: #b58300; color-scheme: light; }
+}
+:root[data-theme="light"] { --bg: #eef1f5; --panel: #ffffff; --panel-2: #f3f5f8; --line: #d3dae3; --fg: #15202c; --muted: #576577;
+  --accent: #d81f45; --accent-soft: rgba(216, 31, 69, .10); --truth: #0a8fa8; --good: #1c9a5c; --warn: #b58300; color-scheme: light; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { background: var(--bg); color: var(--fg); }
+body { margin: 0; font: 15px/1.45 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 20px; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1260px; margin: 0 auto; display: grid; gap: 14px; }
+
+header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; padding-top: 16px; }
+header h1 { margin: 0; font: 800 30px/1 var(--f-display); font-stretch: 118%; letter-spacing: -.01em; }
+header h1 span { color: var(--accent); }
+header p { margin: 0; color: var(--muted); font-size: 15px; }
+
+.panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .panels { grid-template-columns: minmax(0, 1fr); } }
+figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
+figcaption { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+figcaption b { font: 700 17px/1.2 var(--f-display); font-stretch: 106%; }
+figcaption span { color: var(--muted); font-size: 13.5px; }
+figcaption .arrow { color: var(--accent); font-weight: 700; }
+.cv { position: relative; aspect-ratio: 1 / 1; max-width: 100%; background: #000; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
+.cv canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.sb { position: absolute; left: 10px; bottom: 9px; color: #fff; font: 500 12px/1 var(--f-mono); display: grid; gap: 3px; pointer-events: none; text-shadow: 0 0 3px #000; }
+.sb i { display: block; height: 3px; background: #fff; }
+.eq { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: grid; gap: 3px; }
+.eq .t { font: 600 11px/1.2 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.eq .m { font: 18px/1.4 var(--f-math); }
+.eq .m i { font-style: italic; }
+.eq .m .v { font: 600 15px/1 var(--f-mono); color: var(--accent); padding: 0 1px; }
+.eq .m .r { font: 600 15px/1 var(--f-mono); color: var(--fg); background: var(--accent-soft); border-radius: 4px; padding: 2px 5px; }
+.eq .s { font-size: 13px; color: var(--muted); }
+.eq .s b { color: var(--fg); font-family: var(--f-mono); font-weight: 600; }
+.sqrt { white-space: nowrap; }
+.sqrt > span { border-top: 1.3px solid currentColor; padding: 0 2px; }
+.frac { display: inline-grid; vertical-align: middle; text-align: center; font-size: .9em; line-height: 1.1; }
+.frac > span:first-child { border-bottom: 1.3px solid currentColor; padding: 0 3px; }
+
+.bar { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-wrap: wrap; gap: 14px 26px; align-items: flex-start; }
+.bar > .group { flex: 0 0 auto; }
+.bar > .group.grow { flex: 1 1 360px; }
+.bar > .group.live { flex: 1 1 250px; }
+.lbl { font-size: 14px; min-width: 104px; color: var(--fg); }
+.seg button:disabled { opacity: .4; cursor: default; }
+.solver-info { font: 500 13px/1.4 var(--f-mono); color: var(--muted); }
+.solver-info b { color: var(--fg); font-weight: 600; }
+.factors .row { flex-wrap: nowrap; }
+.seg.lam button i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.group { display: grid; gap: 8px; min-width: 0; }
+.group > .t { font: 600 11px/1 var(--f-body); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 9px 14px; cursor: pointer; font-weight: 600; font-size: 14.5px; }
+.btn:hover { border-color: var(--muted); }
+.btn.play { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 118px; font-size: 16px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: var(--panel-2); padding: 8px 12px; cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+.sl { display: grid; grid-template-columns: 150px minmax(140px, 1fr) 76px; gap: 10px; align-items: center; font-size: 14px; }
+@media (max-width: 640px) { .sl { grid-template-columns: 120px minmax(0, 1fr) 64px; } }
+.sl input { width: 100%; accent-color: var(--accent); }
+.sl output { font: 600 14px/1 var(--f-mono); text-align: right; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+.check input { accent-color: var(--truth); width: 16px; height: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.tile { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; display: grid; gap: 1px; }
+.tile span { font-size: 12px; color: var(--muted); }
+.tile b { font: 600 22px/1.15 var(--f-mono); font-variant-numeric: tabular-nums; }
+.tile b small { font-size: 13px; color: var(--muted); font-weight: 500; }
+.tile.hl b { color: var(--accent); }
+.tile.bad b { color: var(--warn); }
+footer { color: var(--muted); font-size: 12px; display: flex; gap: 6px 16px; flex-wrap: wrap; }
+footer button { border: 0; background: none; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 0; font-size: 12px; }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <header>
+    <h1>STORM<span>·</span>Lab</h1>
+    <p>Blinking molecules + finding each spot's centre = an image sharper than the diffraction limit</p>
+  </header>
+
+  <div class="panels">
+    <figure>
+      <figcaption><b>Camera</b><span>one frame: few molecules on, red + = centre found</span></figcaption>
+      <div class="cv"><canvas id="cCam"></canvas><div class="sb" id="sbCam"></div></div>
+      <div class="eq" id="eqCam"></div>
+    </figure>
+    <figure>
+      <figcaption><b>Normal microscope</b><span>all frames added</span></figcaption>
+      <div class="cv"><canvas id="cWF"></canvas><div class="sb" id="sbWF"></div></div>
+      <div class="eq" id="eqWF"></div>
+    </figure>
+    <figure>
+      <figcaption><b>Super-resolution</b><span>all centres found</span></figcaption>
+      <div class="cv"><canvas id="cSR"></canvas><div class="sb" id="sbSR"></div></div>
+      <div class="eq" id="eqSR"></div>
+    </figure>
+  </div>
+
+  <div class="bar">
+    <div class="group">
+      <div class="t">Run</div>
+      <div class="row">
+        <button class="btn play" id="play" type="button">▶ Start</button>
+        <button class="btn" id="reset" type="button">↺ Reset</button>
+      </div>
+      <div class="seg" id="speed" role="group" aria-label="Speed">
+        <button type="button" data-v="2" aria-pressed="false">Slow</button>
+        <button type="button" data-v="8" aria-pressed="true">Normal</button>
+        <button type="button" data-v="30" aria-pressed="false">Fast</button>
+      </div>
+    </div>
+
+    <div class="group grow">
+      <div class="t">Experiment</div>
+      <label class="sl" for="photons"><span>Brightness</span><input type="range" id="photons" min="0" max="100" step="1"><output id="photons-o"></output></label>
+      <label class="sl" for="active"><span>Molecules on at once</span><input type="range" id="active" min="1" max="60" step="1"><output id="active-o"></output></label>
+      <label class="sl" for="bg"><span>Background light</span><input type="range" id="bg" min="0" max="80" step="1"><output id="bg-o"></output></label>
+    </div>
+
+    <div class="group">
+      <div class="t">Microscope</div>
+      <div class="seg lam" id="lambda" role="group" aria-label="Light colour">
+        <button type="button" data-v="488" aria-pressed="false"><i style="background:#3fa9ff"></i>488 nm</button>
+        <button type="button" data-v="561" aria-pressed="false"><i style="background:#9be14a"></i>561 nm</button>
+        <button type="button" data-v="670" aria-pressed="true"><i style="background:#ff3b3b"></i>670 nm</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="t">Zoom on the line pairs</div>
+      <div class="seg" id="zoom" role="group" aria-label="Zoom">
+        <button type="button" data-v="0" aria-pressed="true">All</button>
+        <button type="button" data-v="1" aria-pressed="false">150 nm</button>
+        <button type="button" data-v="2" aria-pressed="false">80 nm</button>
+        <button type="button" data-v="3" aria-pressed="false">40 nm</button>
+      </div>
+      <label class="check" for="truth"><input type="checkbox" id="truth"><span>Show the real molecules</span></label>
+    </div>
+
+    <div class="group live">
+      <div class="t">Live result</div>
+      <div class="tiles">
+        <div class="tile"><span>Frames</span><b id="tFrames">0</b></div>
+        <div class="tile hl"><span>Precision</span><b><span id="tPrec">–</span><small> nm</small></b></div>
+        <div class="tile" id="tFoundT"><span>Molecules found</span><b><span id="tFound">–</span><small> %</small></b></div>
+        <div class="tile" id="tWrongT"><span>Wrong place</span><b><span id="tWrong">–</span><small> %</small></b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar factors">
+    <div class="group">
+      <div class="t">Model &amp; algorithm</div>
+      <div class="row"><span class="lbl">True PSF</span>
+        <div class="seg" id="psf" role="group" aria-label="True PSF shape">
+          <button type="button" data-v="gauss" aria-pressed="true">Gaussian</button>
+          <button type="button" data-v="airy" aria-pressed="false">Airy</button>
+          <button type="button" data-v="ellip" aria-pressed="false">Astigmatic</button>
+        </div></div>
+      <div class="row"><span class="lbl">Estimator</span>
+        <div class="seg" id="method" role="group" aria-label="Estimator">
+          <button type="button" data-v="cog" aria-pressed="false">Centroid</button>
+          <button type="button" data-v="ls" aria-pressed="false">LS</button>
+          <button type="button" data-v="wls" aria-pressed="false">WLS</button>
+          <button type="button" data-v="mle" aria-pressed="true">MLE</button>
+        </div></div>
+      <div class="row"><span class="lbl">Solver</span>
+        <div class="seg" id="solver" role="group" aria-label="Numerical solver">
+          <button type="button" data-v="gd" aria-pressed="false">Gradient descent</button>
+          <button type="button" data-v="gn" aria-pressed="false">Gauss-Newton</button>
+          <button type="button" data-v="lm" aria-pressed="true">Levenberg-M.</button>
+          <button type="button" data-v="newton" aria-pressed="false">Newton</button>
+        </div></div>
+      <div class="solver-info" id="solverInfo"></div>
+    </div>
+    <div class="group">
+      <div class="t">Camera</div>
+      <div class="row"><span class="lbl">Pixel size</span>
+        <div class="seg" id="pixel" role="group" aria-label="Pixel size">
+          <button type="button" data-v="64" aria-pressed="false">64 nm</button>
+          <button type="button" data-v="100" aria-pressed="true">100 nm</button>
+          <button type="button" data-v="160" aria-pressed="false">160 nm</button>
+        </div></div>
+      <div class="row"><span class="lbl">Camera noise</span>
+        <div class="seg" id="read" role="group" aria-label="Camera read noise">
+          <button type="button" data-v="1" aria-pressed="true">Low (1 e⁻)</button>
+          <button type="button" data-v="6" aria-pressed="false">High (6 e⁻)</button>
+        </div></div>
+    </div>
+    <div class="group">
+      <div class="t">Objective lens</div>
+      <div class="row"><span class="lbl">NA</span>
+        <div class="seg" id="na" role="group" aria-label="Numerical aperture">
+          <button type="button" data-v="1" aria-pressed="false">1.0</button>
+          <button type="button" data-v="1.2" aria-pressed="false">1.2</button>
+          <button type="button" data-v="1.4" aria-pressed="true">1.4</button>
+        </div></div>
+    </div>
+    <div class="group grow">
+      <div class="t">Sample</div>
+      <label class="sl" for="linker"><span>Label size (antibody)</span><input type="range" id="linker" min="0" max="25" step="1" value="0"><output id="linker-o"></output></label>
+      <label class="sl" for="density"><span>Label density</span><input type="range" id="density" min="5" max="120" step="5" value="60"><output id="density-o"></output></label>
+      <label class="sl" for="drift"><span>Drift (per 1000 frames)</span><input type="range" id="drift" min="0" max="100" step="5" value="0"><output id="drift-o"></output></label>
+    </div>
+  </div>
+
+  <footer>
+    <span>Spot width (FWHM) <b id="fFwhm"></b> nm · λ = <b id="fLam">670</b> nm, NA = <b id="fNA">1.4</b>, pixel <b id="fPix">100</b> nm</span>
+    <span>Simulated photon by photon: Poisson noise, Gaussian PSF, maximum-likelihood fit (Lecture 4, Tutorial 6)</span>
+    <button type="button" id="theme">Theme: auto</button>
+  </footer>
+</div>
+
+<script>
+/* STORM Lab engine: physics, noise, detection and estimation.
+ * Units: positions and lengths in nm, intensities in photons.
+ * Runs in the browser (window.STORM) and in Node (module.exports) so the
+ * same code is unit-tested numerically before it is shown in class.
+ */
+(function (root) {
+  'use strict';
+
+  const SQRT2 = Math.SQRT2;
+  const SQRT2PI = Math.sqrt(2 * Math.PI);
+
+  /* ------------------------------------------------------------------ */
+  /* Random numbers                                                      */
+  /* ------------------------------------------------------------------ */
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const LANCZOS = [0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+    771.32342877765313, -176.61502916214059, 12.507343278686905,
+    -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  function lgamma(x) {
+    if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lgamma(1 - x);
+    x -= 1;
+    let s = LANCZOS[0];
+    const t = x + 7.5;
+    for (let i = 1; i < 9; i++) s += LANCZOS[i] / (x + i);
+    return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(s);
+  }
+
+  class RNG {
+    constructor(seed) { this.u = mulberry32(seed || 1); this.spare = null; }
+    uniform() { let x; do { x = this.u(); } while (x === 0); return x; }
+    normal() {
+      if (this.spare !== null) { const g = this.spare; this.spare = null; return g; }
+      const r = Math.sqrt(-2 * Math.log(this.uniform()));
+      const th = 2 * Math.PI * this.u();
+      this.spare = r * Math.sin(th);
+      return r * Math.cos(th);
+    }
+    exp(mean) { return -mean * Math.log(this.uniform()); }
+    /* Exact Poisson sampler: Knuth for small means, Hormann's PTRS
+       (transformed rejection, the algorithm used by NumPy) for large ones. */
+    poisson(lam) {
+      if (!(lam > 0)) return 0;
+      if (lam < 10) {
+        const L = Math.exp(-lam);
+        let k = 0, p = 1;
+        do { k++; p *= this.u(); } while (p > L);
+        return k - 1;
+      }
+      const slam = Math.sqrt(lam), loglam = Math.log(lam);
+      const b = 0.931 + 2.53 * slam;
+      const a = -0.059 + 0.02483 * b;
+      const invalpha = 1.1239 + 1.1328 / (b - 3.4);
+      const vr = 0.9277 - 3.6224 / (b - 2);
+      for (;;) {
+        const U = this.u() - 0.5, V = this.u();
+        const us = 0.5 - Math.abs(U);
+        const k = Math.floor((2 * a / us + b) * U + lam + 0.43);
+        if (us >= 0.07 && V <= vr) return k;
+        if (k < 0 || (us < 0.013 && V > us)) continue;
+        if (Math.log(V) + Math.log(invalpha) - Math.log(a / (us * us) + b) <=
+            -lam + k * loglam - lgamma(k + 1)) return k;
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Error function with good relative accuracy in the tails             */
+  /* (Numerical Recipes erfcc, fractional error < 1.2e-7 everywhere).    */
+  /* ------------------------------------------------------------------ */
+  function erfc(x) {
+    const z = Math.abs(x);
+    const t = 1 / (1 + 0.5 * z);
+    const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 +
+      t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 +
+      t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+    return x >= 0 ? r : 2 - r;
+  }
+  /* Integral of the standard normal pdf between lo and hi, where lo and hi
+     are already divided by sqrt(2)*sigma. Written so that both tails keep
+     their relative precision (never a difference of two numbers near 1). */
+  function gaussInt(lo, hi) {
+    let v;
+    if (lo >= 0) v = 0.5 * (erfc(lo) - erfc(hi));
+    else if (hi <= 0) v = 0.5 * (erfc(-hi) - erfc(-lo));
+    else v = 1 - 0.5 * (erfc(-lo) + erfc(hi));
+    return v > 0 ? v : 0;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Imaging model (Lecture 4 slides 15-18, Tutorial 6):                 */
+  /*   mu_k = b + N * Ex(k) * Ey(k)                                       */
+  /* where Ex, Ey are the integrals of a Gaussian PSF of std s over the   */
+  /* pixel (pixelation). theta = (x0, y0, N, b, s).                       */
+  /* ------------------------------------------------------------------ */
+  const PX = 0, PY = 1, PN = 2, PB = 3, PS = 4;
+
+  function axisTerms(centers, x0, s, a, E, dE, dEs) {
+    const inv = 1 / (SQRT2 * s), ha = a / 2, i2s2 = 1 / (2 * s * s);
+    for (let i = 0; i < centers.length; i++) {
+      const d = centers[i] - x0;
+      const lo = d - ha, hi = d + ha;
+      E[i] = gaussInt(lo * inv, hi * inv);
+      if (dE) {
+        const gl = Math.exp(-lo * lo * i2s2), gh = Math.exp(-hi * hi * i2s2);
+        dE[i] = (gl - gh) / (SQRT2PI * s);                 // dE/dx0
+        dEs[i] = (lo * gl - hi * gh) / (SQRT2PI * s * s);  // dE/ds
+      }
+    }
+  }
+
+  /* roi = { xs: Float64Array of pixel-centre x (nm), ys: ..., a: pixel size } */
+  function evalModel(p, roi, mu, J) {
+    const W = roi.xs.length, H = roi.ys.length;
+    const Ex = new Float64Array(W), Ey = new Float64Array(H);
+    const dEx = J ? new Float64Array(W) : null, dEy = J ? new Float64Array(H) : null;
+    const dSx = J ? new Float64Array(W) : null, dSy = J ? new Float64Array(H) : null;
+    axisTerms(roi.xs, p[PX], p[PS], roi.a, Ex, dEx, dSx);
+    axisTerms(roi.ys, p[PY], p[PS], roi.a, Ey, dEy, dSy);
+    const N = p[PN], b = p[PB];
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        const k = j * W + i;
+        const e = Ex[i] * Ey[j];
+        mu[k] = b + N * e;
+        if (J) {
+          const o = k * 5;
+          J[o] = N * dEx[i] * Ey[j];
+          J[o + 1] = N * Ex[i] * dEy[j];
+          J[o + 2] = e;
+          J[o + 3] = 1;
+          J[o + 4] = N * (dSx[i] * Ey[j] + Ex[i] * dSy[j]);
+        }
+      }
+    }
+  }
+
+  function makeROI(cx, cy, r, a) {
+    const n = 2 * r + 1;
+    const xs = new Float64Array(n), ys = new Float64Array(n);
+    for (let i = 0; i < n; i++) { xs[i] = cx + (i - r) * a; ys[i] = cy + (i - r) * a; }
+    return { xs, ys, a, r, cx, cy };
+  }
+
+  /* Draw one noisy ROI: Poisson shot noise + Gaussian read noise. */
+  function simulateROI(p, roi, rng, readSd) {
+    const n = roi.xs.length * roi.ys.length;
+    const mu = new Float64Array(n);
+    evalModel(p, roi, mu, null);
+    const y = new Float64Array(n);
+    for (let k = 0; k < n; k++) y[k] = rng.poisson(mu[k]) + (readSd > 0 ? readSd * rng.normal() : 0);
+    return y;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Small dense linear algebra                                          */
+  /* ------------------------------------------------------------------ */
+  function solve(A, bvec, n) {         // A: n*n row-major (copied), Gaussian elimination
+    const M = A.slice(), x = bvec.slice();
+    for (let c = 0; c < n; c++) {
+      let piv = c, best = Math.abs(M[c * n + c]);
+      for (let r = c + 1; r < n; r++) { const v = Math.abs(M[r * n + c]); if (v > best) { best = v; piv = r; } }
+      if (best < 1e-300) return null;
+      if (piv !== c) {
+        for (let k = 0; k < n; k++) { const t = M[c * n + k]; M[c * n + k] = M[piv * n + k]; M[piv * n + k] = t; }
+        const t = x[c]; x[c] = x[piv]; x[piv] = t;
+      }
+      for (let r = c + 1; r < n; r++) {
+        const f = M[r * n + c] / M[c * n + c];
+        if (f === 0) continue;
+        for (let k = c; k < n; k++) M[r * n + k] -= f * M[c * n + k];
+        x[r] -= f * x[c];
+      }
+    }
+    for (let r = n - 1; r >= 0; r--) {
+      let s = x[r];
+      for (let k = r + 1; k < n; k++) s -= M[r * n + k] * x[k];
+      x[r] = s / M[r * n + r];
+    }
+    return x;
+  }
+  function invert(A, n) {
+    const out = new Float64Array(n * n);
+    for (let c = 0; c < n; c++) {
+      const e = new Float64Array(n); e[c] = 1;
+      const col = solve(A, e, n);
+      if (!col) return null;
+      for (let r = 0; r < n; r++) out[r * n + c] = col[r];
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Fisher information and the Cramer-Rao lower bound (Lecture 4 s.31)  */
+  /*   I_ij = sum_k (1/mu_k) dmu_k/dtheta_i dmu_k/dtheta_j  (Poisson)     */
+  /* Read noise enters through the Huang et al. (2013) approximation      */
+  /* mu_k -> mu_k + sigma_r^2 (Tutorial 6, Q3).                           */
+  /* ------------------------------------------------------------------ */
+  function fisher(p, roi, readVar, fitSigma) {
+    const n = roi.xs.length * roi.ys.length;
+    const mu = new Float64Array(n), J = new Float64Array(n * 5);
+    evalModel(p, roi, mu, J);
+    const np = fitSigma ? 5 : 4;
+    const I = new Float64Array(np * np);
+    for (let k = 0; k < n; k++) {
+      const w = 1 / Math.max(mu[k] + readVar, 1e-12);
+      const o = k * 5;
+      for (let i = 0; i < np; i++) {
+        const ji = J[o + i] * w;
+        for (let j = i; j < np; j++) I[i * np + j] += ji * J[o + j];
+      }
+    }
+    for (let i = 0; i < np; i++) for (let j = 0; j < i; j++) I[i * np + j] = I[j * np + i];
+    return { I, np };
+  }
+  function crlb(p, roi, readVar, fitSigma) {
+    const { I, np } = fisher(p, roi, readVar, fitSigma);
+    const inv = invert(I, np);
+    if (!inv) return null;
+    const sd = i => Math.sqrt(Math.max(inv[i * np + i], 0));
+    return { x: sd(0), y: sd(1), N: sd(2), b: sd(3), s: fitSigma ? sd(4) : 0 };
+  }
+
+  /* Mortensen et al., Nat. Methods 7, 377 (2010) - Lecture 4, slide 34.
+     sa^2 = s^2 + a^2/12, bg = expected background photons per pixel
+     (this is the quantity written b^2 in the paper). No EM gain (F = 1). */
+  function mortensenLS(N, bg, s, a) {
+    const sa2 = s * s + a * a / 12;
+    return Math.sqrt(sa2 / N * (16 / 9 + 8 * Math.PI * sa2 * bg / (N * a * a)));
+  }
+  function mortensenMLE(N, bg, s, a) {
+    const sa2 = s * s + a * a / 12;
+    if (!(bg > 0)) return Math.sqrt(sa2 / N);
+    const tau = 2 * Math.PI * sa2 * bg / (N * a * a);
+    // integral_0^1 ln(t) / (1 + t/tau) dt, substitute t = e^{-u}
+    let I = 0;
+    const U = 60, M = 6000, h = U / M;
+    for (let i = 0; i <= M; i++) {
+      const u = i * h, et = Math.exp(-u);
+      const f = (-u) * et / (1 + et / tau);
+      I += (i === 0 || i === M ? 0.5 : 1) * f;
+    }
+    I *= h;
+    return Math.sqrt(sa2 / N / (1 + I));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Estimators (Tutorial 6): CoG, LS (w=1), WLS (w=1/mu), MLE (Poisson) */
+  /* ------------------------------------------------------------------ */
+  function median(arr) {
+    const s = Float64Array.from(arr).sort();          // typed-array sort is numeric
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m] : 0.5 * (s[m - 1] + s[m]);
+  }
+  function edgeMedian(y, n) {
+    const e = [];
+    for (let i = 0; i < n; i++) {
+      e.push(y[i], y[(n - 1) * n + i]);
+      if (i > 0 && i < n - 1) e.push(y[i * n], y[i * n + n - 1]);
+    }
+    return median(e);
+  }
+
+  function centerOfGravity(y, roi, subtractBg) {
+    const n = roi.xs.length;
+    const b0 = subtractBg ? edgeMedian(y, n) : 0;
+    let S = 0, Sx = 0, Sy = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const v = y[j * n + i] - b0;
+      S += v; Sx += v * roi.xs[i]; Sy += v * roi.ys[j];
+    }
+    if (!(S > 0)) return { x: roi.cx, y: roi.cy, N: 0, b: b0 };
+    return { x: Sx / S, y: Sy / S, N: S, b: b0 };
+  }
+
+  function initialGuess(y, roi, s0) {
+    const n = roi.xs.length;
+    const b0 = Math.max(edgeMedian(y, n), 0.01);
+    let S = 0, Sx = 0, Sy = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const v = Math.max(y[j * n + i] - b0, 0);
+      S += v; Sx += v * roi.xs[i]; Sy += v * roi.ys[j];
+    }
+    if (S <= 0) return [roi.cx, roi.cy, 10, b0, s0];
+    return [Sx / S, Sy / S, Math.max(S, 10), b0, s0];
+  }
+
+  /* Levenberg-Marquardt on the chosen objective (Lecture 4 slide 29).
+     The objective is maximised:
+       mle  : sum (y+rv) ln(mu+rv) - (mu+rv)                (Poisson log-likelihood)
+       ls   : -1/2 sum (y - mu)^2
+       wls  : -1/2 sum (y - mu)^2 / (mu+rv), weights from the current model (IRLS, Tutorial 6)
+       wlsd : -1/2 sum (y - mu)^2 / max(y+rv, 1), weights from the data (Neyman chi-square)
+     At convergence the gradient is zero, so 'mle' returns the actual MLE. Note that the
+     stationarity condition of 'wls' with re-computed model weights, sum (y-mu)/mu dmu/dtheta = 0,
+     is the same equation as for 'mle', so both converge to the same point. */
+  function fitLM(y, roi, method, o) {
+    const n = y.length;
+    const np = o.fitSigma ? 5 : 4;
+    const rv = o.readVar || 0;
+    const s0 = o.s0;
+    const mu = new Float64Array(n), J = new Float64Array(n * 5), mu2 = new Float64Array(n);
+    const w = new Float64Array(n);
+    let p = o.init ? o.init.slice() : initialGuess(y, roi, s0);
+    if (!o.fitSigma) p[PS] = s0;
+
+    const objective = (pp, m) => {
+      evalModel(pp, roi, m, null);
+      let f = 0;
+      if (method === 'mle') {
+        for (let k = 0; k < n; k++) { const mm = Math.max(m[k] + rv, 1e-12); f += (y[k] + rv) * Math.log(mm) - mm; }
+      } else if (method === 'ls') {
+        for (let k = 0; k < n; k++) { const r = y[k] - m[k]; f -= 0.5 * r * r; }
+      } else {
+        for (let k = 0; k < n; k++) { const r = y[k] - m[k]; f -= 0.5 * w[k] * r * r; }
+      }
+      return f;
+    };
+    const project = q => {
+      q[PN] = Math.max(q[PN], 1);
+      q[PB] = Math.max(q[PB], 0);
+      if (o.fitSigma) q[PS] = Math.min(Math.max(q[PS], 0.3 * s0), 4 * s0); else q[PS] = s0;
+      return q;
+    };
+
+    let lambda = 1e-3, iters = 0, converged = false;
+    const maxIter = o.maxIter || 80;
+    const g = new Float64Array(np), H = new Float64Array(np * np);
+    if (method === 'wlsd') for (let k = 0; k < n; k++) w[k] = 1 / Math.max(y[k] + rv, 1);
+    for (; iters < maxIter; iters++) {
+      evalModel(p, roi, mu, J);
+      if (method === 'wls') for (let k = 0; k < n; k++) w[k] = 1 / Math.max(mu[k] + rv, 1e-6);
+      g.fill(0); H.fill(0);
+      for (let k = 0; k < n; k++) {
+        let c, h;
+        if (method === 'mle') { const mm = Math.max(mu[k] + rv, 1e-12); c = (y[k] + rv) / mm - 1; h = 1 / mm; }
+        else if (method === 'ls') { c = y[k] - mu[k]; h = 1; }
+        else { c = w[k] * (y[k] - mu[k]); h = w[k]; }
+        const off = k * 5;
+        for (let i = 0; i < np; i++) {
+          g[i] += c * J[off + i];
+          const hi = h * J[off + i];
+          for (let j = i; j < np; j++) H[i * np + j] += hi * J[off + j];
+        }
+      }
+      for (let i = 0; i < np; i++) for (let j = 0; j < i; j++) H[i * np + j] = H[j * np + i];
+      const f0 = objective(p, mu2);
+      let accepted = false, step = null;
+      while (lambda < 1e12) {
+        const A = H.slice();
+        for (let i = 0; i < np; i++) A[i * np + i] += lambda * Math.max(H[i * np + i], 1e-12);
+        step = solve(A, Array.from(g), np);
+        if (!step) { lambda *= 10; continue; }
+        const q = p.slice();
+        for (let i = 0; i < np; i++) q[i] += step[i];
+        project(q);
+        const f1 = objective(q, mu2);
+        if (f1 >= f0 - 1e-12 * Math.abs(f0)) {
+          const dx = Math.abs(q[PX] - p[PX]), dy = Math.abs(q[PY] - p[PY]);
+          const df = Math.abs(f1 - f0);
+          p = q; accepted = true;
+          lambda = Math.max(lambda * 0.2, 1e-9);
+          if (dx < 1e-4 && dy < 1e-4 && df < 1e-9 * (1 + Math.abs(f1))) converged = true;
+          break;
+        }
+        lambda *= 10;
+      }
+      if (!accepted) { converged = true; break; }     // no ascent direction left: at the optimum
+      if (converged) break;
+    }
+    return { x: p[PX], y: p[PY], N: p[PN], b: p[PB], s: p[PS], iters, converged, p };
+  }
+
+  function estimate(y, roi, method, o) {
+    if (method === 'cog') {
+      const c = centerOfGravity(y, roi, !!o.cogSubtractBg);
+      return { x: c.x, y: c.y, N: c.N, b: c.b, s: o.s0, iters: 0, converged: true,
+               p: [c.x, c.y, Math.max(c.N, 1), Math.max(c.b, 0), o.s0] };
+    }
+    return fitSolve(y, roi, method, o);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Other numerical solvers for the same objectives (Lecture 4 slide 29) */
+  /*   gd     : gradient ascent, Jacobi-scaled, step halving               */
+  /*   gn     : Gauss-Newton / Fisher scoring, full step, no damping        */
+  /*   newton : Newton-Raphson with the exact Hessian of the objective      */
+  /*            (finite differences of the analytic gradient)              */
+  /*   lm     : Levenberg-Marquardt (fitLM above)                          */
+  /* All maximise the same objective, so when they converge they give the */
+  /* same estimate; they differ in iterations, cost and robustness.       */
+  /* ------------------------------------------------------------------ */
+  function fitSolve(y, roi, method, o) {
+    const solver = o.solver || 'lm';
+    if (solver === 'lm') return fitLM(y, roi, method, o);
+    const n = y.length, np = o.fitSigma ? 5 : 4, rv = o.readVar || 0, s0 = o.s0;
+    const mu = new Float64Array(n), J = new Float64Array(n * 5), w = new Float64Array(n);
+    let p = o.init ? o.init.slice() : initialGuess(y, roi, s0);
+    if (!o.fitSigma) p[PS] = s0;
+    const dataW = method === 'wlsd' ? Float64Array.from(y, v => 1 / Math.max(v + rv, 1)) : null;
+    const project = q => {
+      q[PN] = Math.max(q[PN], 1); q[PB] = Math.max(q[PB], 0);
+      if (o.fitSigma) q[PS] = Math.min(Math.max(q[PS], 0.3 * s0), 4 * s0); else q[PS] = s0;
+      return q;
+    };
+    // objective f, gradient g and Fisher-type curvature H at pp (weights for wls taken from wfrom)
+    const og = (pp, wfrom) => {
+      evalModel(pp, roi, mu, J);
+      if (method === 'wls') { const src = wfrom || mu.slice(); for (let k = 0; k < n; k++) w[k] = 1 / Math.max(src[k] + rv, 1e-6); }
+      if (dataW) w.set(dataW);
+      let f = 0; const g = new Float64Array(np), H = new Float64Array(np * np);
+      for (let k = 0; k < n; k++) {
+        let c, h;
+        if (method === 'mle') { const mm = Math.max(mu[k] + rv, 1e-12); f += (y[k] + rv) * Math.log(mm) - mm; c = (y[k] + rv) / mm - 1; h = 1 / mm; }
+        else if (method === 'ls') { const r = y[k] - mu[k]; f -= 0.5 * r * r; c = r; h = 1; }
+        else { const r = y[k] - mu[k]; f -= 0.5 * w[k] * r * r; c = w[k] * r; h = w[k]; }
+        const off = k * 5;
+        for (let i = 0; i < np; i++) { g[i] += c * J[off + i]; const hi = h * J[off + i]; for (let j = i; j < np; j++) H[i * np + j] += hi * J[off + j]; }
+      }
+      for (let i = 0; i < np; i++) for (let j = 0; j < i; j++) H[i * np + j] = H[j * np + i];
+      return { f, g, H, mu: mu.slice() };
+    };
+    const maxIter = o.maxIter || 100;
+    let iters = 0, converged = false, failed = false;
+    let cur = og(p);
+    for (; iters < maxIter; iters++) {
+      let step = null;
+      if (solver === 'gn') step = solve(cur.H, Array.from(cur.g), np);
+      else if (solver === 'newton') {
+        const hs = [1e-3, 1e-3, Math.max(1e-4 * p[PN], 1e-3), 1e-3, 1e-3];
+        const Hn = new Float64Array(np * np), wfix = cur.mu;
+        for (let j = 0; j < np; j++) {
+          const pp = p.slice(), pm = p.slice(); pp[j] += hs[j]; pm[j] -= hs[j];
+          const gp = og(pp, wfix).g, gm = og(pm, wfix).g;
+          for (let i = 0; i < np; i++) Hn[i * np + j] = -(gp[i] - gm[i]) / (2 * hs[j]);
+        }
+        for (let i = 0; i < np; i++) for (let j = 0; j < i; j++) { const v = 0.5 * (Hn[i * np + j] + Hn[j * np + i]); Hn[i * np + j] = Hn[j * np + i] = v; }
+        step = solve(Hn, Array.from(cur.g), np);
+      } else { // gradient ascent, each parameter scaled by 1/curvature, halve the step until f improves
+        step = Array.from(cur.g, (gi, i) => gi / Math.max(cur.H[i * np + i], 1e-12));
+      }
+      if (!step || step.some(v => !isFinite(v))) { failed = true; break; }
+      let q = project(p.map((v, i) => i < np ? v + step[i] : v));
+      if (solver === 'gd') {
+        let t = 1, nx = og(q, method === 'wls' ? cur.mu : null);
+        while (nx.f < cur.f && t > 1e-6) { t *= 0.5; q = project(p.map((v, i) => i < np ? v + t * step[i] : v)); nx = og(q, method === 'wls' ? cur.mu : null); }
+      }
+      const dx = Math.abs(q[PX] - p[PX]), dy = Math.abs(q[PY] - p[PY]);
+      p = q;
+      const prevF = cur.f;
+      cur = og(p);
+      if (!isFinite(cur.f)) { failed = true; break; }
+      if (dx < 1e-3 && dy < 1e-3 && Math.abs(cur.f - prevF) < 1e-7 * (1 + Math.abs(cur.f))) { converged = true; iters++; break; }
+    }
+    return { x: p[PX], y: p[PY], N: p[PN], b: p[PB], s: p[PS], iters, converged: converged && !failed, p };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Sample structures (field of view FOV x FOV nm)                      */
+  /* ------------------------------------------------------------------ */
+  const FOV = 6400;
+
+  function bezier(P, t) {
+    const u = 1 - t;
+    return [
+      u * u * u * P[0][0] + 3 * u * u * t * P[1][0] + 3 * u * t * t * P[2][0] + t * t * t * P[3][0],
+      u * u * u * P[0][1] + 3 * u * u * t * P[1][1] + 3 * u * t * t * P[2][1] + t * t * t * P[3][1],
+    ];
+  }
+  function polyline(f, n) { const pts = []; for (let i = 0; i <= n; i++) pts.push(f(i / n)); return pts; }
+
+  /* Labels along polylines as a Poisson process with `rho` labels per nm. */
+  function labelPolylines(lines, rho, rng) {
+    const out = [];
+    for (const L of lines) {
+      let next = rng.exp(1 / rho), acc = 0;
+      for (let i = 1; i < L.length; i++) {
+        const x0 = L[i - 1][0], y0 = L[i - 1][1], dx = L[i][0] - x0, dy = L[i][1] - y0;
+        const len = Math.hypot(dx, dy);
+        while (next <= acc + len) {
+          const f = (next - acc) / len;
+          out.push([x0 + f * dx, y0 + f * dy]);
+          next += rng.exp(1 / rho);
+        }
+        acc += len;
+      }
+    }
+    return out;
+  }
+
+  function structureGeometry(type, seed) {
+    const rng = new RNG(seed);
+    const lines = [], rings = [];
+    if (type === 'microtubules') {
+      // A converging pair: the gap shrinks from 400 nm to 0 along the filament
+      const base = [[300, 5300], [1900, 4300], [3600, 2700], [6200, 1500]];
+      const pairA = polyline(t => bezier(base, t), 400);
+      const pairB = pairA.map((pt, i) => {
+        const t = i / 400;
+        const j = Math.min(i + 1, 400), k = Math.max(i - 1, 0);
+        const tx = pairA[j][0] - pairA[k][0], ty = pairA[j][1] - pairA[k][1];
+        const l = Math.hypot(tx, ty);
+        const gap = 400 * (1 - t);
+        return [pt[0] - ty / l * gap, pt[1] + tx / l * gap];
+      });
+      lines.push(pairA, pairB);
+      const ctrl = [
+        [[0, 900], [2000, 1500], [3500, 300], [6400, 1100]],
+        [[900, 6400], [1500, 4200], [600, 2500], [1700, 0]],
+        [[2600, 6400], [3300, 4800], [5200, 5000], [6400, 3800]],
+        [[4200, 0], [4600, 2200], [3800, 4000], [5600, 6400]],
+      ];
+      for (const c of ctrl) lines.push(polyline(t => bezier(c, t), 400));
+    } else if (type === 'linepairs') {
+      const seps = [300, 150, 80, 40];
+      const xc = [1000, 2500, 3950, 5350];
+      seps.forEach((d, i) => {
+        lines.push([[xc[i] - d / 2, 900], [xc[i] - d / 2, 5500]]);
+        lines.push([[xc[i] + d / 2, 900], [xc[i] + d / 2, 5500]]);
+      });
+    } else if (type === 'rings') {
+      // nuclear-pore-like rings: radius 55 nm, 8-fold symmetry
+      for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) {
+        rings.push({ x: 1000 + gx * 1450 + (rng.u() - 0.5) * 300,
+                     y: 1000 + gy * 1450 + (rng.u() - 0.5) * 300,
+                     r: 55, rot: rng.u() * Math.PI / 4 });
+      }
+    }
+    return { type, lines, rings };
+  }
+
+  /* labelDensity: labels per um of filament. linker: label displacement (nm). */
+  function labelStructure(geom, labelDensity, linker, seed, extraPoints) {
+    const rng = new RNG(seed);
+    let pts = [];
+    if (geom.lines.length) pts = labelPolylines(geom.lines, labelDensity / 1000, rng);
+    for (const R of geom.rings) {
+      const perCorner = labelDensity * (2 * Math.PI * R.r / 8) / 1000;
+      for (let c = 0; c < 8; c++) {
+        const ang = R.rot + c * Math.PI / 4;
+        const m = rng.poisson(perCorner);
+        for (let q = 0; q < m; q++) pts.push([R.x + R.r * Math.cos(ang) + 4 * rng.normal(),
+                                             R.y + R.r * Math.sin(ang) + 4 * rng.normal()]);
+      }
+    }
+    if (extraPoints) {
+      // points sampled from an area (e.g. text strokes): density per um^2 = labelDensity * 20
+      const want = Math.round(extraPoints.areaUm2 * labelDensity * 20);
+      for (let q = 0; q < want; q++) {
+        const s = extraPoints.pts[Math.floor(rng.u() * extraPoints.pts.length)];
+        pts.push([s[0] + (rng.u() - 0.5) * extraPoints.cell, s[1] + (rng.u() - 0.5) * extraPoints.cell]);
+      }
+    }
+    // label displacement: the dye sits a linker length away from its target in a random direction
+    const labels = pts.map(([x, y]) => {
+      const th = 2 * Math.PI * rng.u();
+      return { tx: x, ty: y, x: x + linker * Math.cos(th), y: y + linker * Math.sin(th) };
+    }).filter(l => l.x > 0 && l.x < FOV && l.y > 0 && l.y < FOV);
+    return labels;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Blinking (Lecture 4 slides 7-9): continuous-time on/off switching.   */
+  /* A molecule emits at a constant rate while on, so the photons it      */
+  /* sends in one frame are Poisson with mean Nframe * (fraction of the   */
+  /* frame it was on). Pixel-wise Poisson draws below realise exactly     */
+  /* that total.                                                          */
+  /* ------------------------------------------------------------------ */
+  class Blinker {
+    constructor(labels, seed) {
+      this.rng = new RNG(seed);
+      this.m = labels.map(l => ({ x: l.x, y: l.y, tx: l.tx, ty: l.ty, on: false, tNext: 0, bleached: false, cycles: 0 }));
+      this.t = 0;
+      this.initialized = false;
+    }
+    configure(tauOn, fractionOn, bleachCycles) {
+      this.tauOn = tauOn;
+      const f = Math.min(Math.max(fractionOn, 1e-6), 0.95);
+      this.tauOff = tauOn * (1 - f) / f;
+      this.bleachCycles = bleachCycles;     // 0 = no bleaching
+      if (!this.initialized) {
+        for (const m of this.m) {
+          m.on = this.rng.u() < f;
+          m.tNext = this.rng.exp(m.on ? this.tauOn : this.tauOff);
+        }
+        this.initialized = true;
+      }
+    }
+    /* advance one frame; returns array of {idx, frac} for molecules that were on */
+    step() {
+      const t0 = this.t, t1 = t0 + 1, out = [];
+      for (let i = 0; i < this.m.length; i++) {
+        const m = this.m[i];
+        if (m.bleached) continue;
+        let onTime = 0, cur = t0;
+        while (m.tNext < t1) {
+          if (m.on) onTime += m.tNext - cur;
+          cur = m.tNext;
+          if (m.on) {
+            m.on = false; m.cycles++;
+            if (this.bleachCycles > 0 && this.rng.u() < 1 / this.bleachCycles) { m.bleached = true; m.tNext = Infinity; break; }
+          } else m.on = true;
+          if (m.tNext !== Infinity) m.tNext = cur + this.rng.exp(m.on ? this.tauOn : this.tauOff);
+        }
+        if (m.on && !m.bleached) onTime += t1 - cur;
+        if (onTime > 0) out.push({ idx: i, frac: onTime });
+      }
+      this.t = t1;
+      return out;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Camera (Lecture 4 slide 18):                                        */
+  /*   y = Poiss( integral over pixel of PSF + background ) + read noise  */
+  /* ------------------------------------------------------------------ */
+  function backgroundMap(W, H, a, bg, kind) {
+    const B = new Float64Array(W * H);
+    if (kind !== 'nonuniform') { B.fill(bg); return B; }
+    const blobs = [[0.25, 0.3, 0.22, 1.0], [0.7, 0.65, 0.25, 1.4], [0.8, 0.15, 0.15, 0.8]];
+    let mean = 0;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const x = (i + 0.5) / W, y = (j + 0.5) / H;
+      let v = 0.25 + 0.5 * x;
+      for (const [bx, by, bs, amp] of blobs) v += amp * Math.exp(-((x - bx) ** 2 + (y - by) ** 2) / (2 * bs * bs));
+      B[j * W + i] = v; mean += v;
+    }
+    mean /= W * H;
+    for (let k = 0; k < B.length; k++) B[k] *= bg / mean;
+    return B;
+  }
+
+  /* Bessel J1 (Numerical Recipes bessj1, |error| < 1e-8) */
+  function besselJ1(x) {
+    const ax = Math.abs(x);
+    if (ax < 8) {
+      const y = x * x;
+      return x * (72362614232.0 + y * (-7895059235.0 + y * (242396853.1 + y * (-2972611.439 + y * (15704.48260 + y * (-30.16036606)))))) /
+        (144725228442.0 + y * (2300535178.0 + y * (18583304.74 + y * (99447.43394 + y * (376.9991397 + y)))));
+    }
+    const z = 8 / ax, y = z * z, xx = ax - 2.356194491;
+    const p1 = 1.0 + y * (0.183105e-2 + y * (-0.3516396496e-4 + y * (0.2457520174e-5 + y * (-0.240337019e-6))));
+    const p2 = 0.04687499995 + y * (-0.2002690873e-3 + y * (0.8449199096e-5 + y * (-0.88228987e-6 + y * 0.105787412e-6)));
+    const ans = Math.sqrt(0.636619772 / ax) * (Math.cos(xx) * p1 - z * Math.sin(xx) * p2);
+    return x < 0 ? -ans : ans;
+  }
+  /* Airy intensity I(r) = [2 J1(v) / v]^2, v = 2 pi NA r / lambda  (Lecture 4 slide 15) */
+  const airyCache = {};
+  function airyLUT(lambda, NA) {
+    const key = lambda + '_' + NA;
+    if (airyCache[key]) return airyCache[key];
+    const dr = 0.5, M = 4000, t = new Float64Array(M + 1);
+    for (let i = 0; i <= M; i++) { const v = 2 * Math.PI * NA * i * dr / lambda; t[i] = v < 1e-6 ? 1 : Math.pow(2 * besselJ1(v) / v, 2); }
+    return (airyCache[key] = { t, dr, M });
+  }
+  function airyAt(L, r) { const q = r / L.dr; if (q >= L.M) return 0; const i = Math.floor(q), f = q - i; return L.t[i] * (1 - f) + L.t[i + 1] * f; }
+
+  /* shape: undefined | {type:'gauss'} | {type:'ellip', e} (sigma_x = e*s, sigma_y = s/e) | {type:'airy', lambda, NA}
+     Gaussian shapes are integrated over each pixel exactly (erf); the Airy pattern with 5x5 sub-samples
+     per pixel, normalized to the photons that fall inside a +-6 sigma window (the outer rings are cut). */
+  function renderFrame(emitters, W, H, a, s, Bmap, rng, readSd, shape) {
+    const mu = Float64Array.from(Bmap);
+    const type = shape ? shape.type : 'gauss';
+    if (type === 'airy') {
+      const L = airyLUT(shape.lambda, shape.NA), rad = Math.ceil(6 * s / a) + 1, Q = 5;
+      const tmp = new Float64Array((2 * rad + 1) * (2 * rad + 1));
+      for (const e of emitters) {
+        if (!(e.n > 0)) continue;
+        const ci = Math.floor(e.x / a), cj = Math.floor(e.y / a);
+        let tot = 0, k = 0;
+        for (let j = cj - rad; j <= cj + rad; j++) for (let i = ci - rad; i <= ci + rad; i++, k++) {
+          let v = 0;
+          for (let qj = 0; qj < Q; qj++) { const yy = (j + (qj + 0.5) / Q) * a - e.y;
+            for (let qi = 0; qi < Q; qi++) { const xx = (i + (qi + 0.5) / Q) * a - e.x; v += airyAt(L, Math.sqrt(xx * xx + yy * yy)); } }
+          tmp[k] = v; tot += v;
+        }
+        k = 0;
+        for (let j = cj - rad; j <= cj + rad; j++) for (let i = ci - rad; i <= ci + rad; i++, k++)
+          if (i >= 0 && j >= 0 && i < W && j < H) mu[j * W + i] += e.n * tmp[k] / tot;
+      }
+      const img = new Float32Array(W * H);
+      for (let k = 0; k < W * H; k++) img[k] = rng.poisson(mu[k]) + (readSd > 0 ? readSd * rng.normal() : 0);
+      return { img, mu };
+    }
+    const sx = type === 'ellip' ? s * shape.e : s, sy = type === 'ellip' ? s / shape.e : s;
+    const ex = new Float64Array(128), ey = new Float64Array(128);
+    for (const e of emitters) {
+      if (!(e.n > 0)) continue;
+      const rad = Math.ceil(4.5 * Math.max(sx, sy) / a) + 1;
+      const ci = Math.floor(e.x / a), cj = Math.floor(e.y / a);
+      const i0 = Math.max(ci - rad, 0), i1 = Math.min(ci + rad, W - 1);
+      const j0 = Math.max(cj - rad, 0), j1 = Math.min(cj + rad, H - 1);
+      const invx = 1 / (SQRT2 * sx), invy = 1 / (SQRT2 * sy);
+      for (let i = i0; i <= i1; i++) ex[i - i0] = gaussInt((i * a - e.x) * invx, ((i + 1) * a - e.x) * invx);
+      for (let j = j0; j <= j1; j++) ey[j - j0] = gaussInt((j * a - e.y) * invy, ((j + 1) * a - e.y) * invy);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) mu[j * W + i] += e.n * ex[i - i0] * ey[j - j0];
+    }
+    const img = new Float32Array(W * H);
+    for (let k = 0; k < W * H; k++) img[k] = rng.poisson(mu[k]) + (readSd > 0 ? readSd * rng.normal() : 0);
+    return { img, mu };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Detection (Lecture 4 slide 13; Tutorial 6 practical considerations) */
+  /* ------------------------------------------------------------------ */
+  function gaussKernel(sig) {
+    const r = Math.max(1, Math.ceil(3 * sig));
+    const k = new Float64Array(2 * r + 1);
+    let s = 0;
+    for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-i * i / (2 * sig * sig)); s += k[i + r]; }
+    for (let i = 0; i < k.length; i++) k[i] /= s;
+    return k;
+  }
+  function convolveSep(img, W, H, k) {
+    const r = (k.length - 1) / 2, tmp = new Float32Array(W * H), out = new Float32Array(W * H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      let s = 0;
+      for (let q = -r; q <= r; q++) { const ii = Math.min(Math.max(i + q, 0), W - 1); s += k[q + r] * img[j * W + ii]; }
+      tmp[j * W + i] = s;
+    }
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      let s = 0;
+      for (let q = -r; q <= r; q++) { const jj = Math.min(Math.max(j + q, 0), H - 1); s += k[q + r] * tmp[jj * W + i]; }
+      out[j * W + i] = s;
+    }
+    return out;
+  }
+
+  class Detector {
+    constructor() { this.buffer = []; this.bufLen = 21; }
+    reset() { this.buffer = []; }
+    /* filter: 'none' | 'gauss' | 'dog' | 'log' | 'median' ; sPx = PSF std in pixels */
+    filter(img, W, H, kind, sPx) {
+      if (kind === 'median') {
+        this.buffer.push(img);
+        if (this.buffer.length > this.bufLen) this.buffer.shift();
+      }
+      if (kind === 'none') return Float32Array.from(img);
+      if (kind === 'gauss') return convolveSep(img, W, H, gaussKernel(sPx));
+      if (kind === 'dog') {
+        const g1 = convolveSep(img, W, H, gaussKernel(sPx)), g2 = convolveSep(img, W, H, gaussKernel(1.6 * sPx));
+        for (let k = 0; k < g1.length; k++) g1[k] -= g2[k];
+        return g1;
+      }
+      if (kind === 'log') {
+        const g = convolveSep(img, W, H, gaussKernel(sPx)), out = new Float32Array(W * H);
+        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+          const c = g[j * W + i];
+          const l = g[j * W + Math.max(i - 1, 0)], r = g[j * W + Math.min(i + 1, W - 1)];
+          const u = g[Math.max(j - 1, 0) * W + i], d = g[Math.min(j + 1, H - 1) * W + i];
+          out[j * W + i] = -(l + r + u + d - 4 * c);          // negative Laplacian: spots become peaks
+        }
+        return out;
+      }
+      if (kind === 'median' && this.buffer.length < 7) {
+        // too few frames for a meaningful temporal median yet: plain Gaussian smoothing
+        return convolveSep(img, W, H, gaussKernel(sPx));
+      }
+      if (kind === 'median') {
+        const n = this.buffer.length, sub = new Float32Array(W * H), col = new Float32Array(n);
+        for (let k = 0; k < W * H; k++) {
+          for (let q = 0; q < n; q++) col[q] = this.buffer[q][k];
+          col.sort();
+          const med = n % 2 ? col[n >> 1] : 0.5 * (col[n / 2 - 1] + col[n / 2]);
+          sub[k] = img[k] - med;
+        }
+        return convolveSep(sub, W, H, gaussKernel(sPx));
+      }
+      return Float32Array.from(img);
+    }
+    /* threshold = median(F) + k * robust noise (1.4826 * MAD) */
+    threshold(F, k) {
+      const med = median(F);
+      const dev = new Float32Array(F.length);
+      for (let i = 0; i < F.length; i++) dev[i] = Math.abs(F[i] - med);
+      let noise = 1.4826 * median(dev);
+      if (!(noise > 1e-6)) {           // nearly empty frame (no background): fall back to the plain std
+        let m = 0, v = 0;
+        for (let i = 0; i < F.length; i++) m += F[i];
+        m /= F.length;
+        for (let i = 0; i < F.length; i++) v += (F[i] - m) ** 2;
+        noise = Math.max(Math.sqrt(v / F.length), 1e-6);
+      }
+      return { thr: med + k * noise, med, noise };
+    }
+    /* 8-connected local maxima above threshold, at least r pixels from the border */
+    maxima(F, W, H, thr, r) {
+      const out = [];
+      for (let j = r; j < H - r; j++) for (let i = r; i < W - r; i++) {
+        const v = F[j * W + i];
+        if (v <= thr) continue;
+        let isMax = true;
+        for (let dj = -1; dj <= 1 && isMax; dj++) for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const u = F[(j + dj) * W + i + di];
+          if (u > v || (u === v && (dj < 0 || (dj === 0 && di < 0)))) { isMax = false; break; }
+        }
+        if (isMax) out.push({ i, j, v });
+      }
+      return out;
+    }
+  }
+
+  function cropROI(img, W, i, j, r, a) {
+    const n = 2 * r + 1, y = new Float64Array(n * n);
+    for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) y[(dj + r) * n + di + r] = img[(j + dj) * W + i + di];
+    return { y, roi: makeROI((i + 0.5) * a, (j + 0.5) * a, r, a) };
+  }
+
+  /* Localize every detection in a frame. */
+  function localizeFrame(img, W, H, a, maxima, opts) {
+    const locs = [];
+    const r = opts.roiR;
+    for (const m of maxima) {
+      const { y, roi } = cropROI(img, W, m.i, m.j, r, a);
+      const est = estimate(y, roi, opts.method, opts);
+      const lim = (r + 0.5) * a;
+      const valid = isFinite(est.x) && isFinite(est.y) &&
+        Math.abs(est.x - roi.cx) <= lim && Math.abs(est.y - roi.cy) <= lim && est.N > 0;
+      if (!valid) continue;
+      const pFor = [est.x, est.y, Math.max(est.N, 1), Math.max(est.b, 0), est.s];
+      const c = crlb(pFor, roi, opts.readVar, opts.method === 'cog' ? false : opts.fitSigma);
+      const unc = c ? Math.sqrt(0.5 * (c.x * c.x + c.y * c.y)) : NaN;
+      locs.push({ x: est.x, y: est.y, N: est.N, b: est.b, s: est.s, unc, i: m.i, j: m.j, iters: est.iters, conv: est.converged });
+    }
+    return locs;
+  }
+
+  /* Greedy nearest-neighbour matching of localizations to ground truth. */
+  function matchFrame(locs, truth, tol) {
+    const pairs = [];
+    for (let a = 0; a < locs.length; a++) for (let b = 0; b < truth.length; b++) {
+      const d = Math.hypot(locs[a].x - truth[b].x, locs[a].y - truth[b].y);
+      if (d <= tol) pairs.push([d, a, b]);
+    }
+    pairs.sort((u, v) => u[0] - v[0]);
+    const usedL = new Uint8Array(locs.length), usedT = new Uint8Array(truth.length), tp = [];
+    for (const [d, a, b] of pairs) {
+      if (usedL[a] || usedT[b]) continue;
+      usedL[a] = 1; usedT[b] = 1;
+      tp.push({ loc: locs[a], truth: truth[b], dx: locs[a].x - truth[b].x, dy: locs[a].y - truth[b].y });
+    }
+    return { tp, fp: locs.length - tp.length, fn: truth.length - tp.length, usedL, usedT };
+  }
+
+  const api = {
+    RNG, erfc, gaussInt, lgamma, evalModel, makeROI, simulateROI, fisher, crlb, fitSolve, besselJ1, airyLUT,
+    mortensenLS, mortensenMLE, centerOfGravity, fitLM, estimate, initialGuess,
+    FOV, structureGeometry, labelStructure, Blinker, backgroundMap, renderFrame,
+    Detector, cropROI, localizeFrame, matchFrame, gaussKernel, convolveSep, median,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.STORM = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* STORM Lab, single screen. Same tested engine (window.STORM): Poisson photons, pixel-integrated
+   Gaussian PSF, Gaussian-filter detection, Poisson maximum-likelihood fit for every spot. */
+(function () {
+  'use strict';
+  const S = window.STORM, FOV = S.FOV;
+  const $ = id => document.getElementById(id);
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
+  let NA = 1.4, A = 100, W = FOV / A, READ = 1, RR = 3;   // NA, pixel size (nm), pixels per side, read noise (e-), ROI half-width (px)
+  let LAMBDA = 670, SIG = 0.21 * LAMBDA / NA;           // Gaussian approximation of the Airy PSF
+  function optics() { SIG = 0.21 * LAMBDA / NA; W = FOV / A; RR = Math.min(6, Math.max(2, Math.ceil(2.5 * SIG / A))); }
+  const logMap = v => Math.round(100 * Math.pow(10, v / 50)), logInv = N => Math.round(50 * Math.log10(N / 100));
+
+  const P = { photons: 3000, active: 5, bg: 5, speed: 8, zoom: 0, truth: false, lambda: 670, method: 'mle', solver: 'lm', psf: 'gauss', na: 1.4, pixel: 100, read: 1, linker: 0, density: 60, drift: 0 };
+  const ZOOMS = [[0, 0, FOV], [2500 - 450, 3200 - 450, 900], [3950 - 300, 3200 - 300, 600], [5350 - 200, 3200 - 200, 400]];
+  const PAIRS = [[1000, 300], [2500, 150], [3950, 80], [5350, 40]];
+
+  /* ---------------- simulation ---------------- */
+  const geom = S.structureGeometry('linepairs', 11);
+  let labels = S.labelStructure(geom, 60, 0, 12);
+  function relabel() { labels = S.labelStructure(geom, P.density, P.linker, 12); }
+  let R = null;
+  function fractionOn() { return P.active / labels.length / (1 + 1 / 1.5); }
+  function reset() {
+    const bl = new S.Blinker(labels, 13 + Math.floor(Math.random() * 1000));
+    bl.configure(1.5, fractionOn(), 0);
+    R = { bl, rng: new S.RNG(14 + Math.floor(Math.random() * 1000)), det: new S.Detector(),
+          B: S.backgroundMap(W, W, A, P.bg, 'uniform'), wide: new Float64Array(W * W),
+          locs: [], fresh: [], frames: 0, last: null, hist: [], sr: null };
+  }
+  function step() {
+    const on = R.bl.step();
+    // sample drift: the whole sample moves by P.drift nm per 1000 frames (direction 0.8, 0.6)
+    const dr = P.drift * R.frames / 1000, ddx = 0.8 * dr, ddy = 0.6 * dr;
+    const em = on.map(o => ({ x: R.bl.m[o.idx].x + ddx, y: R.bl.m[o.idx].y + ddy, n: P.photons * o.frac }));
+    const shape = P.psf === 'airy' ? { type: 'airy', lambda: LAMBDA, NA } : P.psf === 'ellip' ? { type: 'ellip', e: 1.4 } : { type: 'gauss' };
+    const { img } = S.renderFrame(em, W, W, A, SIG, R.B, R.rng, READ, shape);
+    for (let k = 0; k < img.length; k++) R.wide[k] += img[k];
+    const F = R.det.filter(img, W, W, 'gauss', SIG / A), th = R.det.threshold(F, 4);
+    const mx = R.det.maxima(F, W, W, th.thr, RR);
+    const t0 = performance.now();
+    const locs = S.localizeFrame(img, W, W, A, mx, { roiR: RR, method: P.method, solver: P.solver, s0: SIG, fitSigma: true, readVar: READ * READ });
+    const fitMs = performance.now() - t0;
+    let its = 0, nconv = 0; for (const l of locs) { its += l.iters || 0; if (l.conv) nconv++; }
+    // score against the truth (away from the edges)
+    const inside = p => p.x > 400 && p.x < FOV - 400 && p.y > 400 && p.y < FOV - 400;
+    const truth = em.filter(e => e.n >= 1 && inside(e));
+    const m = S.matchFrame(locs.filter(inside), truth, 150);
+    let found = 0, total = 0;
+    truth.forEach((e, b) => { if (e.n >= 0.25 * P.photons) { total++; if (m.usedT[b]) found++; } });
+    let wrong = 0;
+    for (const l of locs) {
+      let d = Infinity; for (const e of em) d = Math.min(d, Math.hypot(e.x - l.x, e.y - l.y));
+      if (d > 50) wrong++;
+      R.locs.push(l); R.fresh.push(l);
+    }
+    // matched bright molecules: measured error, and the Cramér-Rao bound for that same molecule
+    const errs = [], crl = [], nph = [];
+    for (const t of m.tp) {
+      if (t.truth.n < 0.25 * P.photons) continue;
+      const c = S.crlb([t.truth.x, t.truth.y, t.truth.n, P.bg, SIG], S.makeROI((t.loc.i + 0.5) * A, (t.loc.j + 0.5) * A, RR, A), READ * READ, true);
+      if (!c) continue;
+      errs.push(t.dx); crl.push(c.x * c.x); nph.push(t.truth.n);
+    }
+    R.hist.push({ found, total, wrong, n: locs.length, errs, crl, nph, its, nconv, fits: mx.length, fitMs });
+    if (R.hist.length > 400) R.hist.shift();
+    R.frames++;
+    R.last = { img, locs, em };
+  }
+
+  /* ---------------- drawing ---------------- */
+  const LUT = (() => {
+    const st = [[0, 0, 0, 0], [0.22, 58, 0, 18], [0.48, 168, 18, 48], [0.72, 255, 84, 60], [0.88, 255, 176, 104], [1, 255, 246, 232]];
+    const t = new Uint8Array(768);
+    for (let i = 0; i < 256; i++) {
+      const x = i / 255; let k = 0; while (k < st.length - 2 && x > st[k + 1][0]) k++;
+      const [x0, r0, g0, b0] = st[k], [x1, r1, g1, b1] = st[k + 1], f = (x - x0) / (x1 - x0);
+      t[i * 3] = r0 + f * (r1 - r0); t[i * 3 + 1] = g0 + f * (g1 - g0); t[i * 3 + 2] = b0 + f * (b1 - b0);
+    }
+    return t;
+  })();
+  function size(cv) {
+    const n = Math.max(64, Math.min(900, Math.round((cv.clientWidth || 300) * DPR())));
+    if (cv.width !== n) { cv.width = n; cv.height = n; }
+    return n;
+  }
+  function pixels(cv, data, reg) {
+    const n = size(cv), ctx = cv.getContext('2d'), px = reg[2] / n, im = ctx.createImageData(n, n), d = im.data;
+    const idx = new Int32Array(n);
+    let lo = Infinity, hi = -Infinity;
+    const col = u => Math.min(W - 1, Math.max(0, Math.floor((reg[0] + (u + .5) * px) / A)));
+    const row = v => Math.min(W - 1, Math.max(0, Math.floor((reg[1] + (v + .5) * px) / A)));
+    for (let u = 0; u < n; u++) idx[u] = col(u);
+    for (let v = 0; v < n; v += 3) { const j = row(v); for (let u = 0; u < n; u += 3) { const val = data[j * W + idx[u]]; if (val < lo) lo = val; if (val > hi) hi = val; } }
+    const span = Math.max(hi - lo, 1e-9);
+    for (let v = 0; v < n; v++) {
+      const j = row(v);
+      for (let u = 0; u < n; u++) {
+        const g = Math.round(Math.min(1, Math.max(0, (data[j * W + idx[u]] - lo) / span)) * 255), k = (v * n + u) * 4;
+        d[k] = d[k + 1] = d[k + 2] = g; d[k + 3] = 255;
+      }
+    }
+    ctx.putImageData(im, 0, 0);
+    return { ctx, n, X: x => (x - reg[0]) / reg[2] * n, Y: y => (y - reg[1]) / reg[2] * n };
+  }
+  function superRes(cv, reg) {
+    const n = size(cv);
+    if (!R.sr || R.sr.n !== n || R.sr.reg !== reg) { R.sr = { n, reg, buf: new Float32Array(n * n) }; R.fresh = R.locs.slice(); }
+    const { buf } = R.sr, px = reg[2] / n, sp = Math.max(4 / px, 0.8), r = Math.ceil(3 * sp), i2 = 1 / (2 * sp * sp);
+    for (const l of R.fresh) {
+      if (!(l.unc <= 20)) continue;                 // keep well-localized centres (uncertainty filter)
+      const u = (l.x - reg[0]) / px, v = (l.y - reg[1]) / px;
+      if (u < -r || v < -r || u > n + r || v > n + r) continue;
+      for (let j = Math.max(0, Math.floor(v - r)); j <= Math.min(n - 1, Math.ceil(v + r)); j++) {
+        const ey = Math.exp(-((j + .5 - v) ** 2) * i2);
+        for (let i = Math.max(0, Math.floor(u - r)); i <= Math.min(n - 1, Math.ceil(u + r)); i++) buf[j * n + i] += ey * Math.exp(-((i + .5 - u) ** 2) * i2);
+      }
+    }
+    R.fresh = [];
+    const ctx = cv.getContext('2d'), im = ctx.createImageData(n, n), d = im.data;
+    for (let k = 0; k < n * n; k++) { const c = Math.round(Math.pow(Math.min(1, buf[k] / 1.3), 0.65) * 255) * 3; d[k * 4] = LUT[c]; d[k * 4 + 1] = LUT[c + 1]; d[k * 4 + 2] = LUT[c + 2]; d[k * 4 + 3] = 255; }
+    ctx.putImageData(im, 0, 0);
+    return { ctx, n, X: x => (x - reg[0]) / reg[2] * n, Y: y => (y - reg[1]) / reg[2] * n };
+  }
+  function tag(ctx, text, X, Y, sz) {
+    ctx.font = `600 ${sz}px "IBM Plex Mono", monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.lineWidth = 3 * DPR(); ctx.strokeStyle = 'rgba(0,0,0,.9)'; ctx.strokeText(text, X, Y); ctx.fillStyle = '#fff'; ctx.fillText(text, X, Y);
+  }
+  function pairTags(o, reg) {
+    const dpr = DPR();
+    for (const [x, d] of PAIRS) { const X = o.X(x); if (X > 0 && X < o.n) tag(o.ctx, d + ' nm', X, 8 * dpr, (reg[2] < FOV ? 15 : 12) * dpr); }
+  }
+  function truthDots(o) {
+    const dpr = DPR(), rr = Math.max(1.2 * dpr, 2.5 / (o.n ? 1 : 1));
+    o.ctx.fillStyle = css('--truth'); o.ctx.globalAlpha = 0.55;
+    for (const l of labels) { const X = o.X(l.x), Y = o.Y(l.y); if (X > -2 && Y > -2 && X < o.n + 2 && Y < o.n + 2) o.ctx.fillRect(X - rr / 2, Y - rr / 2, rr, rr); }
+    o.ctx.globalAlpha = 1;
+  }
+  function scaleBar(el, reg, cv) {
+    const nmPx = reg[2] / cv.clientWidth, want = reg[2] * 0.22, opts = [20, 50, 100, 200, 500, 1000, 2000];
+    let L = opts[0]; for (const q of opts) if (q <= want) L = q;
+    el.innerHTML = `<i style="width:${(L / nmPx).toFixed(1)}px"></i>${L >= 1000 ? L / 1000 + ' µm' : L + ' nm'}`;
+  }
+  function draw() {
+    const reg = ZOOMS[P.zoom], dpr = DPR();
+    if (R.last) {
+      const full = ZOOMS[0], o = pixels($('cCam'), R.last.img, full);   // the camera always shows the whole frame
+      o.ctx.lineWidth = 2.2 * dpr;
+      if (P.zoom) {
+        const sz = Math.max(reg[2] / FOV * o.n, 8 * dpr);
+        o.ctx.setLineDash([5 * dpr, 4 * dpr]); o.ctx.strokeStyle = 'rgba(255,255,255,.9)';
+        o.ctx.strokeRect(o.X(reg[0] + reg[2] / 2) - sz / 2, o.Y(reg[1] + reg[2] / 2) - sz / 2, sz, sz); o.ctx.setLineDash([]);
+      }
+      if (P.truth) for (const e of R.last.em) if (e.n > 0.1 * P.photons) { o.ctx.strokeStyle = css('--truth'); o.ctx.beginPath(); o.ctx.arc(o.X(e.x), o.Y(e.y), 7 * dpr, 0, 2 * Math.PI); o.ctx.stroke(); }
+      o.ctx.strokeStyle = css('--accent');
+      for (const l of R.last.locs) { const X = o.X(l.x), Y = o.Y(l.y), k = 8 * dpr; o.ctx.beginPath(); o.ctx.moveTo(X - k, Y); o.ctx.lineTo(X + k, Y); o.ctx.moveTo(X, Y - k); o.ctx.lineTo(X, Y + k); o.ctx.stroke(); }
+      scaleBar($('sbCam'), full, $('cCam'));
+    }
+    const w = pixels($('cWF'), R.wide, reg);
+    if (P.truth) truthDots(w);
+    pairTags(w, reg); scaleBar($('sbWF'), reg, $('cWF'));
+    const s = superRes($('cSR'), reg);
+    if (P.truth) truthDots(s);
+    pairTags(s, reg); scaleBar($('sbSR'), reg, $('cSR'));
+    // live numbers over the last 400 frames
+    let f = 0, t = 0, wr = 0, nl = 0, cs = 0, cn = 0, ns = 0; const e = [];
+    for (const h of R.hist) { f += h.found; t += h.total; wr += h.wrong; nl += h.n; for (const x of h.errs) e.push(Math.abs(x)); for (const c of h.crl) { cs += c; cn++; } for (const q of h.nph) ns += q; }
+    let prec = NaN;
+    if (e.length > 20) { e.sort((a, b) => a - b); prec = 1.4826 * e[e.length >> 1]; }   // robust std of the x-errors
+    live.prec = prec; live.crlb = cn ? Math.sqrt(cs / cn) : NaN; live.nMean = cn ? ns / cn : NaN;
+    let si = 0, sc = 0, sf = 0, sm = 0, sv = 0; for (const h of R.hist) { si += h.its; sc += h.nconv; sf += h.fits; sm += h.fitMs; sv += h.n; }
+    $('solverInfo').innerHTML = P.method === 'cog' ? 'Centroid is a closed-form formula: no iterations.' :
+      sv ? `<b>${(si / sv).toFixed(1)}</b> iterations per fit · <b>${(1000 * sm / Math.max(sf, 1)).toFixed(0)} µs</b> per fit · <b>${Math.round(100 * sc / sv)}%</b> converged` : '';
+    formulas();
+    $('tFrames').textContent = R.frames.toLocaleString('en-US');
+    $('tPrec').textContent = isFinite(prec) ? '±' + prec.toFixed(prec < 10 ? 1 : 0) : '–';
+    $('tFound').textContent = t ? Math.round(100 * f / t) : '–';
+    $('tWrong').textContent = nl ? Math.round(100 * wr / nl) : '–';
+    $('tFoundT').classList.toggle('bad', t > 0 && f / t < 0.8);
+    $('tWrongT').classList.toggle('bad', nl > 0 && wr / nl > 0.15);
+  }
+
+  /* ---------------- formulas with live numbers ---------------- */
+  const live = { prec: NaN, crlb: NaN, nMean: NaN };
+  const v = x => `<span class="v">${x}</span>`;
+  const sqrt = x => `<span class="sqrt">√<span>${x}</span></span>`;
+  const frac = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</span></span>`;
+  const FIT = {
+    mle: `<div class="m">red + = argmax<sub><i>x</i><sub>0</sub>,<i>y</i><sub>0</sub></sub> Σ<sub><i>k</i></sub> [ <i>y<sub>k</sub></i> ln <i>μ<sub>k</sub></i> − <i>μ<sub>k</sub></i> ]</div>` +
+         `<div class="s">Maximum likelihood: the centre that makes the measured counts most likely. Uses the Poisson noise model and fits the background, so it reaches the best possible precision.</div>`,
+    ls:  `<div class="m">red + = argmin<sub><i>x</i><sub>0</sub>,<i>y</i><sub>0</sub></sub> Σ<sub><i>k</i></sub> ( <i>y<sub>k</sub></i> − <i>μ<sub>k</sub></i> )<sup>2</sup></div>` +
+         `<div class="s">Least squares: every pixel counts equally, although bright pixels are noisier (variance = <i>μ<sub>k</sub></i>). Unbiased, but up to ~1.3× less precise than MLE at low background.</div>`,
+    wls: `<div class="m">red + = argmin Σ<sub><i>k</i></sub> ${frac('(<i>y<sub>k</sub></i> − <i>μ<sub>k</sub></i>)<sup>2</sup>', '<i>μ<sub>k</sub></i>')}</div>` +
+         `<div class="s">Weighted least squares: each pixel weighted by 1/variance. With the weights updated from the model it lands on the same answer as MLE.</div>`,
+    cog: `<div class="m">red + = ${frac('Σ<sub><i>k</i></sub> <i>y<sub>k</sub></i> <i>x<sub>k</sub></i>', 'Σ<sub><i>k</i></sub> <i>y<sub>k</sub></i>')} &nbsp;(centroid)</div>` +
+         `<div class="s">Center of gravity: fast, no model. The flat background has its own centroid at the ROI centre and pulls every estimate toward it (Tutorial 6, Q5). Raise the background to see it.</div>`,
+  };
+  function extraLines(d) {
+    const out = [];
+    const sa = Math.sqrt(SIG * SIG + A * A / 12);
+    out.push(`<div class="m" style="font-size:16px">pixels: <i>σ<sub>a</sub></i><sup>2</sup> = <i>σ</i><sup>2</sup> + ${frac('<i>a</i><sup>2</sup>', '12')} → <i>σ<sub>a</sub></i> = <span class="v">${sa.toFixed(0)}</span> nm (<i>a</i> = ${v(A)} nm)</div>`);
+    const p = isFinite(live.prec) ? live.prec : SIG / Math.sqrt(P.photons);
+    if (P.linker > 0) {
+      const w = 2.355 * Math.sqrt(p * p + P.linker * P.linker / 2);
+      out.push(`<div class="m" style="font-size:16px">label size: line FWHM ≈ 2.35 ${sqrt('<i>σ</i><sub>loc</sub><sup>2</sup> + <i>ℓ</i><sup>2</sup>/2')} = <span class="r">${w.toFixed(0)} nm</span> (<i>ℓ</i> = ${v(P.linker)} nm)</div>`);
+    }
+    if (P.drift > 0 && R) {
+      out.push(`<div class="m" style="font-size:16px">drift: smear = ${v(P.drift)} nm/1000 frames × ${v(R.frames)} = <span class="r">${(P.drift * R.frames / 1000).toFixed(0)} nm</span></div>`);
+    }
+    return out.join('');
+  }
+  const PSFTXT = {
+    gauss: () => `<div class="m">true PSF ∝ exp(−<i>r</i><sup>2</sup>/2<i>σ</i><sup>2</sup>), <i>σ</i> = 0.21<i>λ</i>/NA = ${v(SIG.toFixed(0))} nm</div>`,
+    airy: () => `<div class="m">true PSF ∝ [ ${frac('2<i>J</i><sub>1</sub>(<i>v</i>)', '<i>v</i>')} ]<sup>2</sup>, <i>v</i> = ${frac('2π · NA · <i>r</i>', '<i>λ</i>')} &nbsp;(Airy, with rings)</div>`,
+    ellip: () => `<div class="m">true PSF ∝ exp(−${frac('<i>x</i><sup>2</sup>', '2<i>σ<sub>x</sub></i><sup>2</sup>')} − ${frac('<i>y</i><sup>2</sup>', '2<i>σ<sub>y</sub></i><sup>2</sup>')}), <i>σ<sub>x</sub></i> = ${v((1.4 * SIG).toFixed(0))}, <i>σ<sub>y</sub></i> = ${v((SIG / 1.4).toFixed(0))} nm</div>`,
+  };
+  const SOLVER = {
+    gd: `<div class="m">solver: <i>θ</i> ← <i>θ</i> + <i>t</i> · <i>D</i> ∇ℓ(<i>θ</i>) &nbsp;(small steps uphill)</div>`,
+    gn: `<div class="m">solver: <i>θ</i> ← <i>θ</i> + (<i>J</i><sup>T</sup><i>WJ</i>)<sup>−1</sup> <i>J</i><sup>T</sup><i>W</i>(<i>y</i> − <i>μ</i>)</div>`,
+    lm: `<div class="m">solver: <i>θ</i> ← <i>θ</i> + (<i>J</i><sup>T</sup><i>WJ</i> + <i>λ</i> diag)<sup>−1</sup> ∇ℓ(<i>θ</i>)</div>`,
+    newton: `<div class="m">solver: <i>θ</i> ← <i>θ</i> − <i>H</i><sup>−1</sup>∇ℓ(<i>θ</i>), &nbsp;<i>H</i> = ∂<sup>2</sup>ℓ/∂<i>θ</i><sup>2</sup></div>`,
+  };
+  function formulas() {
+    const d = 0.61 * LAMBDA / NA;
+    $('eqCam').innerHTML =
+      `<div class="t">Each pixel counts photons · Lecture 4, slides 7, 18, 30</div>` +
+      `<div class="m"><i>y<sub>k</sub></i> ~ Poisson(<i>μ<sub>k</sub></i>) + N(0, ${v(P.read)}<sup>2</sup>),&nbsp; <i>μ<sub>k</sub></i> = ${v(P.bg)} + ${v(P.photons)} · PSF<sub><i>k</i></sub></div>` +
+      PSFTXT[P.psf]() + (([m, t]) => m + (P.method === 'cog' ? '' : SOLVER[P.solver]) + '<div class="s">' + t)(FIT[P.method].split('<div class="s">'));
+    $('eqWF').innerHTML =
+      `<div class="t">Diffraction limit · Lecture 4 slide 3, Tutorial 6 Q6</div>` +
+      `<div class="m"><i>d</i> = ${frac('0.61 <i>λ</i>', 'NA')} = ${frac('0.61 · ' + v(LAMBDA), v(NA))} = <span class="r">${d.toFixed(0)} nm</span></div>` +
+      `<div class="s">Spot width: FWHM = 2.35 · 0.21λ/NA = <b>${(2.355 * SIG).toFixed(0)} nm</b>. Lines closer than <b>${d.toFixed(0)} nm</b> merge, so only the 300 nm pair shows a gap.</div>`;
+    const N = P.photons, ideal = SIG / Math.sqrt(N);
+    $('eqSR').innerHTML =
+      `<div class="t">Localization precision · Lecture 4, slides 4, 31, 34</div>` +
+      `<div class="m"><i>σ</i><sub>loc</sub> ≈ ${frac('<i>σ</i><sub>PSF</sub>', sqrt('<i>N</i>'))} = ${frac(v(SIG.toFixed(0)), sqrt(v(N)))} = <span class="r">${ideal.toFixed(1)} nm</span></div>` +
+      `<div class="s">With background and pixels the best possible (Cramér-Rao bound) is <b>${isFinite(live.crlb) ? live.crlb.toFixed(1) + ' nm' : '–'}</b>; the fits reach <b>${isFinite(live.prec) ? '±' + live.prec.toFixed(1) + ' nm' : '–'}</b>. ` +
+      `${isFinite(live.prec) ? `That is ${Math.round(d / live.prec)}× smaller than <i>d</i>.` : ''}</div>` + extraLines(d);
+  }
+
+  /* ---------------- controls ---------------- */
+  let playing = false, busy = false, lastDraw = 0;
+  function setPlay(v) { playing = v; $('play').textContent = v ? '❚❚ Pause' : '▶ Start'; }
+  function outputs() {
+    $('photons-o').textContent = P.photons + ' ph';
+    $('active-o').textContent = P.active;
+    $('bg-o').textContent = P.bg + ' ph';
+  }
+  function seg(id, key, after) {
+    const g = $(id);
+    g.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      P[key] = +b.dataset.v;
+      g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      if (after) after();
+    }));
+  }
+  function prerun(n) {
+    busy = true; let done = 0;
+    const chunk = () => {
+      const t0 = performance.now();
+      while (done < n && performance.now() - t0 < 30) { step(); done++; }
+      if (done < n) requestAnimationFrame(chunk); else { busy = false; draw(); }
+    };
+    requestAnimationFrame(chunk);
+  }
+  function loop(ts) {
+    if (playing && !busy && !document.hidden) {
+      for (let i = 0; i < P.speed; i++) step();
+      if (ts - lastDraw > 50) { draw(); lastDraw = ts; }
+    }
+    requestAnimationFrame(loop);
+  }
+  function init() {
+    $('fFwhm').textContent = (2.355 * SIG).toFixed(0);
+    $('photons').value = logInv(P.photons); $('active').value = P.active; $('bg').value = P.bg; outputs();
+    $('photons').addEventListener('input', () => { P.photons = logMap(+$('photons').value); outputs(); formulas(); });
+    $('active').addEventListener('input', () => { P.active = +$('active').value; R.bl.configure(1.5, fractionOn(), 0); outputs(); });
+    $('bg').addEventListener('input', () => { P.bg = +$('bg').value; R.B = S.backgroundMap(W, W, A, P.bg, 'uniform'); outputs(); formulas(); });
+    $('play').addEventListener('click', () => setPlay(!playing));
+    $('reset').addEventListener('click', () => { reset(); setPlay(true); draw(); });
+    seg('speed', 'speed');
+    seg('zoom', 'zoom', draw);
+    // microscope: wavelength changes the PSF (restart), fit method changes the estimator (restart for a clean comparison)
+    document.querySelectorAll('#lambda button').forEach(bt => bt.addEventListener('click', () => {
+      P.lambda = +bt.dataset.v; LAMBDA = P.lambda; optics();
+      document.querySelectorAll('#lambda button').forEach(x => x.setAttribute('aria-pressed', x === bt ? 'true' : 'false'));
+      $('fFwhm').textContent = (2.355 * SIG).toFixed(0); $('fLam').textContent = LAMBDA;
+      reset(); formulas(); prerun(400);
+    }));
+    const segReset = (id, key, apply) => document.querySelectorAll('#' + id + ' button').forEach(bt => bt.addEventListener('click', () => {
+      P[key] = +bt.dataset.v;
+      document.querySelectorAll('#' + id + ' button').forEach(x => x.setAttribute('aria-pressed', x === bt ? 'true' : 'false'));
+      apply(); reset(); formulas(); prerun(400);
+    }));
+    segReset('pixel', 'pixel', () => { A = P.pixel; optics(); $('fPix').textContent = A; });
+    segReset('na', 'na', () => { NA = P.na; optics(); $('fFwhm').textContent = (2.355 * SIG).toFixed(0); $('fNA').textContent = NA; });
+    segReset('read', 'read', () => { READ = P.read; });
+    const sliderReset = (id, key, fmt, apply) => {
+      $(id).addEventListener('input', () => { P[key] = +$(id).value; $(id + '-o').textContent = fmt(P[key]); formulas(); });
+      $(id).addEventListener('change', () => { apply(); reset(); formulas(); prerun(400); });
+    };
+    sliderReset('linker', 'linker', x => x + ' nm', relabel);
+    sliderReset('density', 'density', x => x + ' /µm', relabel);
+    $('drift').addEventListener('input', () => { P.drift = +$('drift').value; $('drift-o').textContent = P.drift + ' nm'; formulas(); });
+    $('linker-o').textContent = '0 nm'; $('density-o').textContent = '60 /µm'; $('drift-o').textContent = '0 nm';
+    const segStr = (id, key) => document.querySelectorAll('#' + id + ' button').forEach(bt => bt.addEventListener('click', () => {
+      if (bt.disabled) return;
+      P[key] = bt.dataset.v;
+      document.querySelectorAll('#' + id + ' button').forEach(x => x.setAttribute('aria-pressed', x === bt ? 'true' : 'false'));
+      document.querySelectorAll('#solver button').forEach(x => { x.disabled = P.method === 'cog'; });
+      reset(); formulas(); prerun(400);
+    }));
+    segStr('method', 'method'); segStr('solver', 'solver'); segStr('psf', 'psf');
+    $('truth').addEventListener('change', () => { P.truth = $('truth').checked; draw(); });
+    document.addEventListener('keydown', e => {
+      if (e.target.closest('input')) return;
+      if (e.code === 'Space') { e.preventDefault(); setPlay(!playing); }
+      if (e.key === 'r' || e.key === 'R') $('reset').click();
+      if (['1', '2', '3', '4'].includes(e.key)) $('zoom').querySelectorAll('button')[+e.key - 1].click();
+    });
+    const themes = ['auto', 'dark', 'light']; let th = 'auto';
+    $('theme').addEventListener('click', () => {
+      th = themes[(themes.indexOf(th) + 1) % 3];
+      if (th === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', th);
+      $('theme').textContent = 'Theme: ' + th; if (R) draw();
+    });
+    let rz = 0;
+    new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (R) { R.sr = null; draw(); } }); }).observe(document.body);
+    reset();
+    prerun(800);            // open with an image already built up
+    requestAnimationFrame(loop);
+    window.STORMSIMPLE = { P, run(n) { for (let i = 0; i < n; i++) step(); draw(); }, get R() { return R; }, reset };
+  }
+  init();
+})();
+
+</script>
+
+</body>
+</html>
