@@ -1390,11 +1390,6 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
   };
   function extraLines(d) {
     const out = [];
-    const p = isFinite(live.prec) ? live.prec : S.mortensenLS(P.photons, P.bg, SIG, A);
-    if (P.linker > 0) {
-      const w = 2.355 * Math.sqrt(p * p + P.linker * P.linker / 2);
-      out.push(`<div class="m" style="font-size:16px">label size: line FWHM ≈ 2.35 ${sqrt('<i>σ</i><sub>loc</sub><sup>2</sup> + <i>ℓ</i><sup>2</sup>/2')} = <span class="r">${w.toFixed(0)} nm</span> (<i>ℓ</i> = ${v(P.linker)} nm)</div>`);
-    }
     if (P.drift > 0 && R) {
       out.push(`<div class="m" style="font-size:16px">drift: smear = ${v(P.drift)} nm/1000 frames × ${v(R.frames)} = <span class="r">${(P.drift * R.frames / 1000).toFixed(0)} nm</span></div>`);
     }
