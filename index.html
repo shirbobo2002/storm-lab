@@ -61,6 +61,7 @@ figcaption .arrow { color: var(--accent); font-weight: 700; }
 .eq .m .r { font: 600 15px/1 var(--f-mono); color: var(--fg); background: var(--accent-soft); border-radius: 4px; padding: 2px 5px; }
 .eq .s { font-size: 13px; color: var(--muted); }
 .eq .s b { color: var(--fg); font-family: var(--f-mono); font-weight: 600; }
+.hat { position: relative; display: inline-block; } .hat::after { content: "^"; position: absolute; left: 0.12em; right: 0; top: -0.35em; text-align: center; font-style: normal; font-size: 0.85em; }
 .sqrt { white-space: nowrap; }
 .sqrt > span { border-top: 1.3px solid currentColor; padding: 0 2px; }
 .frac { display: inline-grid; vertical-align: middle; text-align: center; font-size: .9em; line-height: 1.1; }
@@ -114,7 +115,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
 
   <div class="panels">
     <figure>
-      <figcaption><b>Camera</b><span>one frame: few molecules on, red + = centre found</span></figcaption>
+      <figcaption><b>Camera</b><span>one frame: few molecules on, red + = centre found (<i class="hat">θ</i>)</span></figcaption>
       <div class="cv"><canvas id="cCam"></canvas><div class="sb" id="sbCam"></div></div>
       <div class="eq" id="eqCam"></div>
     </figure>
@@ -1378,13 +1379,13 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
   const sqrt = x => `<span class="sqrt">√<span>${x}</span></span>`;
   const frac = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</span></span>`;
   const FIT = {
-    mle: `<div class="m">red + = argmax<sub><i>x</i><sub>0</sub>,<i>y</i><sub>0</sub></sub> Σ<sub><i>k</i></sub> [ <i>y<sub>k</sub></i> ln <i>μ<sub>k</sub></i> − <i>μ<sub>k</sub></i> ]</div>` +
+    mle: `<div class="m"><i class="hat">θ</i> = argmax<sub><i>x</i><sub>0</sub>,<i>y</i><sub>0</sub></sub> Σ<sub><i>k</i></sub> [ <i>y<sub>k</sub></i> ln <i>μ<sub>k</sub></i> − <i>μ<sub>k</sub></i> ]</div>` +
          `<div class="s">Maximum likelihood: the centre that makes the measured counts most likely. Uses the Poisson noise model and fits the background, so it reaches the best possible precision.</div>`,
-    ls:  `<div class="m">red + = argmin<sub><i>x</i><sub>0</sub>,<i>y</i><sub>0</sub></sub> Σ<sub><i>k</i></sub> ( <i>y<sub>k</sub></i> − <i>μ<sub>k</sub></i> )<sup>2</sup></div>` +
+    ls:  `<div class="m"><i class="hat">θ</i> = argmin<sub><i>x</i><sub>0</sub>,<i>y</i><sub>0</sub></sub> Σ<sub><i>k</i></sub> ( <i>y<sub>k</sub></i> − <i>μ<sub>k</sub></i> )<sup>2</sup></div>` +
          `<div class="s">Least squares: every pixel counts equally, although bright pixels are noisier (variance = <i>μ<sub>k</sub></i>). Unbiased, but up to ~1.3× less precise than MLE at low background.</div>`,
-    wls: `<div class="m">red + = argmin Σ<sub><i>k</i></sub> ${frac('(<i>y<sub>k</sub></i> − <i>μ<sub>k</sub></i>)<sup>2</sup>', '<i>μ<sub>k</sub></i>')}</div>` +
+    wls: `<div class="m"><i class="hat">θ</i> = argmin Σ<sub><i>k</i></sub> ${frac('(<i>y<sub>k</sub></i> − <i>μ<sub>k</sub></i>)<sup>2</sup>', '<i>μ<sub>k</sub></i>')}</div>` +
          `<div class="s">Weighted least squares: each pixel weighted by 1/variance. With the weights updated from the model it lands on the same answer as MLE.</div>`,
-    cog: `<div class="m">red + = ${frac('Σ<sub><i>k</i></sub> <i>y<sub>k</sub></i> <i>x<sub>k</sub></i>', 'Σ<sub><i>k</i></sub> <i>y<sub>k</sub></i>')} &nbsp;(centroid)</div>` +
+    cog: `<div class="m"><i class="hat">θ</i> = ${frac('Σ<sub><i>k</i></sub> <i>y<sub>k</sub></i> <i>x<sub>k</sub></i>', 'Σ<sub><i>k</i></sub> <i>y<sub>k</sub></i>')} &nbsp;(centroid)</div>` +
          `<div class="s">Center of gravity: fast, no model. The flat background has its own centroid at the ROI centre and pulls every estimate toward it (Tutorial 6, Q5). Raise the background to see it.</div>`,
   };
   function extraLines(d) {
