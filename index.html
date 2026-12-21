@@ -40,9 +40,11 @@ header h1 { margin: 0; font: 800 30px/1 var(--f-display); font-stretch: 118%; le
 header h1 span { color: var(--accent); }
 header p { margin: 0; color: var(--muted); font-size: 15px; }
 
-.panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 760px) { .panels { grid-template-columns: minmax(0, 1fr); } }
-figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
+/* the three panels share rows (caption / image / formula), so the images and formula boxes line up */
+.panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto; column-gap: 12px; }
+@media (max-width: 760px) { .panels { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } }
+figure { margin: 0; display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 6px; min-width: 0; }
+@media (max-width: 760px) { figure { grid-row: auto; grid-template-rows: none; } }
 figcaption { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 figcaption b { font: 700 17px/1.2 var(--f-display); font-stretch: 106%; }
 figcaption span { color: var(--muted); font-size: 13.5px; }
@@ -136,7 +138,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
         <button class="btn" id="reset" type="button">↺ Reset</button>
       </div>
       <div class="seg" id="speed" role="group" aria-label="Speed">
-        <button type="button" data-v="2" aria-pressed="false">Slow</button>
+        <button type="button" data-v="0.0167" aria-pressed="false">Slow</button>
         <button type="button" data-v="8" aria-pressed="true">Normal</button>
         <button type="button" data-v="30" aria-pressed="false">Fast</button>
       </div>
@@ -145,8 +147,9 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     <div class="group grow">
       <div class="t">Experiment</div>
       <label class="sl" for="photons"><span>Brightness</span><input type="range" id="photons" min="0" max="100" step="1"><output id="photons-o"></output></label>
-      <label class="sl" for="active"><span>Molecules on at once</span><input type="range" id="active" min="1" max="60" step="1"><output id="active-o"></output></label>
-      <label class="sl" for="bg"><span>Background light</span><input type="range" id="bg" min="0" max="80" step="1"><output id="bg-o"></output></label>
+      <label class="sl" for="active"><span>Molecules on at once</span><input type="range" id="active" min="1" max="1000" step="1"><output id="active-o"></output></label>
+      <label class="sl" for="bg"><span>Background light</span><input type="range" id="bg" min="0" max="1000" step="5"><output id="bg-o"></output></label>
+      <label class="sl" for="sens"><span>Camera sensitivity</span><input type="range" id="sens" min="0" max="100" step="1" value="50"><output id="sens-o"></output></label>
     </div>
 
     <div class="group">
@@ -167,6 +170,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
         <button type="button" data-v="3" aria-pressed="false">40 nm</button>
       </div>
       <label class="check" for="truth"><input type="checkbox" id="truth"><span>Show the real molecules</span></label>
+      <label class="check" for="roi"><input type="checkbox" id="roi" checked><span>Show the fit regions (ROI)</span></label>
     </div>
 
     <div class="group live">
@@ -233,6 +237,13 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
       <label class="sl" for="linker"><span>Label size (antibody)</span><input type="range" id="linker" min="0" max="25" step="1" value="0"><output id="linker-o"></output></label>
       <label class="sl" for="density"><span>Label density</span><input type="range" id="density" min="5" max="120" step="5" value="60"><output id="density-o"></output></label>
       <label class="sl" for="drift"><span>Drift (per 1000 frames)</span><input type="range" id="drift" min="0" max="100" step="5" value="0"><output id="drift-o"></output></label>
+    </div>
+  </div>
+
+  <div class="bar">
+    <div class="group grow">
+      <div class="t">Camera distortion</div>
+      <label class="sl" for="dist"><span>Radial distortion</span><input type="range" id="dist" min="-100" max="100" step="1" value="0"><output id="dist-o"></output></label>
     </div>
   </div>
 
@@ -913,6 +924,38 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
   /* shape: undefined | {type:'gauss'} | {type:'ellip', e} (sigma_x = e*s, sigma_y = s/e) | {type:'airy', lambda, NA}
      Gaussian shapes are integrated over each pixel exactly (erf); the Airy pattern with 5x5 sub-samples
      per pixel, normalized to the photons that fall inside a +-6 sigma window (the outer rings are cut). */
+  /* Warped PSF: each emitter carries a local linear map J = d(image position)/d(true position) (the camera's
+     radial distortion). Its spot is the ideal PSF evaluated at J^-1 * (pixel offset), so the spot is stretched
+     and rotated like a real distorted image. Sub-sampled 2x2 per pixel and normalised to the emitter's photons. */
+  function renderWarped(emitters, W, H, a, s, Bmap, rng, readSd, shape) {
+    const mu = Float64Array.from(Bmap);
+    const isAiry = shape.type === 'airy', L = isAiry ? airyLUT(shape.lambda, shape.NA) : null;
+    const sx0 = shape.type === 'ellip' ? s * shape.e : s, sy0 = shape.type === 'ellip' ? s / shape.e : s;
+    const base = (u, v) => isAiry ? airyAt(L, Math.sqrt(u * u + v * v)) : Math.exp(-(u * u) / (2 * sx0 * sx0) - (v * v) / (2 * sy0 * sy0));
+    const Q = 2;
+    for (const e of emitters) {
+      if (!(e.n > 0)) continue;
+      const [p, q, r, t] = e.J, det = p * t - q * r, fro = Math.sqrt(p * p + q * q + r * r + t * t);
+      const rad = Math.ceil(6 * s * Math.max(1, fro) / a) + 1;
+      const ci = Math.floor(e.x / a), cj = Math.floor(e.y / a);
+      const i0 = Math.max(ci - rad, 0), i1 = Math.min(ci + rad, W - 1), j0 = Math.max(cj - rad, 0), j1 = Math.min(cj + rad, H - 1);
+      const vals = []; let tot = 0;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        let v = 0;
+        for (let qj = 0; qj < Q; qj++) { const yy = (j + (qj + 0.5) / Q) * a - e.y;
+          for (let qi = 0; qi < Q; qi++) { const xx = (i + (qi + 0.5) / Q) * a - e.x;
+            v += base((t * xx - q * yy) / det, (-r * xx + p * yy) / det); } }
+        vals.push(v); tot += v;
+      }
+      if (!(tot > 0)) continue;
+      let k = 0;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++, k++) mu[j * W + i] += e.n * vals[k] / tot;
+    }
+    const img = new Float32Array(W * H);
+    for (let k = 0; k < W * H; k++) img[k] = rng.poisson(mu[k]) + (readSd > 0 ? readSd * rng.normal() : 0);
+    return { img, mu };
+  }
+
   function renderFrame(emitters, W, H, a, s, Bmap, rng, readSd, shape) {
     const mu = Float64Array.from(Bmap);
     const type = shape ? shape.type : 'gauss';
@@ -1101,7 +1144,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
   const api = {
     RNG, erfc, gaussInt, lgamma, evalModel, makeROI, simulateROI, fisher, crlb, fitSolve, besselJ1, airyLUT,
     mortensenLS, mortensenMLE, centerOfGravity, fitLM, estimate, initialGuess,
-    FOV, structureGeometry, labelStructure, Blinker, backgroundMap, renderFrame,
+    FOV, structureGeometry, labelStructure, Blinker, backgroundMap, renderFrame, renderWarped,
     Detector, cropROI, localizeFrame, matchFrame, gaussKernel, convolveSep, median,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -1123,7 +1166,28 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
   function optics() { SIG = 0.21 * LAMBDA / NA; W = FOV / A; RR = Math.min(6, Math.max(2, Math.ceil(2.5 * SIG / A))); }
   const logMap = v => Math.round(100 * Math.pow(10, v / 50)), logInv = N => Math.round(50 * Math.log10(N / 100));
 
-  const P = { photons: 3000, active: 5, bg: 5, speed: 8, zoom: 0, truth: false, lambda: 670, method: 'mle', solver: 'lm', psf: 'gauss', na: 1.4, pixel: 100, read: 1, linker: 0, density: 60, drift: 0 };
+  // Camera: the detector sees the image only up to P.fs counts (white) and in 256 grey levels.
+  // The localisation algorithm works on exactly this image, so its limits show.
+  const sensMap = v => logMap(100 - v);   // sensitivity 0..100 -> full-scale 10000..100 counts
+  function seenByCamera(img) {
+    const fs = P.fs, out = new Float32Array(img.length);
+    for (let i = 0; i < img.length; i++) out[i] = Math.round(Math.min(1, Math.max(0, img[i] / fs)) * 255) * fs / 255;
+    return out;
+  }
+  // Radial distortion of the camera: the image is warped away from (or towards) the centre of the field.
+  // Only the camera image is warped; the real molecule positions (truth) are not, so the error shows.
+  function distort(x, y) {
+    const c = FOV / 2, dx = x - c, dy = y - c, k = P.dist / 500;   // -100..100 -> k = -0.2..0.2
+    const f = 1 + k * (dx * dx + dy * dy) / (c * c);
+    return [c + dx * f, c + dy * f];
+  }
+  // local Jacobian of the distortion at (x, y): how a small spot is stretched and rotated there
+  function distortJ(x, y) {
+    const c = FOV / 2, dx = x - c, dy = y - c, k = P.dist / 500;
+    const f = 1 + k * (dx * dx + dy * dy) / (c * c), g = 2 * k / (c * c);
+    return [f + g * dx * dx, g * dx * dy, g * dx * dy, f + g * dy * dy];
+  }
+  const P = { dist: 0, fs: 1000, photons: 3000, active: 5, bg: 5, speed: 8, zoom: 0, truth: false, roi: true, lambda: 670, method: 'mle', solver: 'lm', psf: 'gauss', na: 1.4, pixel: 100, read: 1, linker: 0, density: 60, drift: 0 };
   const ZOOMS = [[0, 0, FOV], [2500 - 450, 3200 - 450, 900], [3950 - 300, 3200 - 300, 600], [5350 - 200, 3200 - 200, 400]];
   const PAIRS = [[1000, 300], [2500, 150], [3950, 80], [5350, 40]];
 
@@ -1146,12 +1210,17 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     const dr = P.drift * R.frames / 1000, ddx = 0.8 * dr, ddy = 0.6 * dr;
     const em = on.map(o => ({ x: R.bl.m[o.idx].x + ddx, y: R.bl.m[o.idx].y + ddy, n: P.photons * o.frac }));
     const shape = P.psf === 'airy' ? { type: 'airy', lambda: LAMBDA, NA } : P.psf === 'ellip' ? { type: 'ellip', e: 1.4 } : { type: 'gauss' };
-    const { img } = S.renderFrame(em, W, W, A, SIG, R.B, R.rng, READ, shape);
+    // the camera records the distorted positions; the truth (em) stays where the molecules really are
+    const cam = em.map(e => { const [x, y] = distort(e.x, e.y); return { x, y, n: e.n, J: distortJ(e.x, e.y) }; });
+    // with distortion, each spot is also stretched and rotated locally (the PSF changes); with none, the exact fast path
+    const { img } = P.dist === 0 ? S.renderFrame(cam, W, W, A, SIG, R.B, R.rng, READ, shape)
+                                 : S.renderWarped(cam, W, W, A, SIG, R.B, R.rng, READ, shape);
     for (let k = 0; k < img.length; k++) R.wide[k] += img[k];
-    const F = R.det.filter(img, W, W, 'gauss', SIG / A), th = R.det.threshold(F, 4);
+    const seen = seenByCamera(img);   // the algorithm works on the camera image, not on the raw photon counts
+    const F = R.det.filter(seen, W, W, 'gauss', SIG / A), th = R.det.threshold(F, 4);
     const mx = R.det.maxima(F, W, W, th.thr, RR);
     const t0 = performance.now();
-    const locs = S.localizeFrame(img, W, W, A, mx, { roiR: RR, method: P.method, solver: P.solver, s0: SIG, fitSigma: true, readVar: READ * READ });
+    const locs = S.localizeFrame(seen, W, W, A, mx, { roiR: RR, method: P.method, solver: P.solver, s0: SIG, fitSigma: true, readVar: READ * READ });
     const fitMs = performance.now() - t0;
     let its = 0, nconv = 0; for (const l of locs) { its += l.iters || 0; if (l.conv) nconv++; }
     // score against the truth (away from the edges)
@@ -1177,7 +1246,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     R.hist.push({ found, total, wrong, n: locs.length, errs, crl, nph, its, nconv, fits: mx.length, fitMs });
     if (R.hist.length > 400) R.hist.shift();
     R.frames++;
-    R.last = { img, locs, em };
+    R.last = { img, locs, em, mx, r: RR };
   }
 
   /* ---------------- drawing ---------------- */
@@ -1196,19 +1265,20 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     if (cv.width !== n) { cv.width = n; cv.height = n; }
     return n;
   }
-  function pixels(cv, data, reg) {
+  function pixels(cv, data, reg, fixed, div = 1) {
     const n = size(cv), ctx = cv.getContext('2d'), px = reg[2] / n, im = ctx.createImageData(n, n), d = im.data;
     const idx = new Int32Array(n);
     let lo = Infinity, hi = -Infinity;
     const col = u => Math.min(W - 1, Math.max(0, Math.floor((reg[0] + (u + .5) * px) / A)));
     const row = v => Math.min(W - 1, Math.max(0, Math.floor((reg[1] + (v + .5) * px) / A)));
     for (let u = 0; u < n; u++) idx[u] = col(u);
-    for (let v = 0; v < n; v += 3) { const j = row(v); for (let u = 0; u < n; u += 3) { const val = data[j * W + idx[u]]; if (val < lo) lo = val; if (val > hi) hi = val; } }
+    if (fixed) { lo = 0; hi = fixed; }   // fixed brightness scale: brightness and background change the picture itself
+    else for (let v = 0; v < n; v += 3) { const j = row(v); for (let u = 0; u < n; u += 3) { const val = data[j * W + idx[u]]; if (val < lo) lo = val; if (val > hi) hi = val; } }
     const span = Math.max(hi - lo, 1e-9);
     for (let v = 0; v < n; v++) {
       const j = row(v);
       for (let u = 0; u < n; u++) {
-        const g = Math.round(Math.min(1, Math.max(0, (data[j * W + idx[u]] - lo) / span)) * 255), k = (v * n + u) * 4;
+        const g = Math.round(Math.min(1, Math.max(0, (data[j * W + idx[u]] / div - lo) / span)) * 255), k = (v * n + u) * 4;
         d[k] = d[k + 1] = d[k + 2] = g; d[k + 3] = 255;
       }
     }
@@ -1256,7 +1326,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
   function draw() {
     const reg = ZOOMS[P.zoom], dpr = DPR();
     if (R.last) {
-      const full = ZOOMS[0], o = pixels($('cCam'), R.last.img, full);   // the camera always shows the whole frame
+      const full = ZOOMS[0], o = pixels($('cCam'), R.last.img, full, P.fs);   // the camera always shows the whole frame, on a fixed brightness scale (1000 counts = white)
       o.ctx.lineWidth = 2.2 * dpr;
       if (P.zoom) {
         const sz = Math.max(reg[2] / FOV * o.n, 8 * dpr);
@@ -1264,11 +1334,21 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
         o.ctx.strokeRect(o.X(reg[0] + reg[2] / 2) - sz / 2, o.Y(reg[1] + reg[2] / 2) - sz / 2, sz, sz); o.ctx.setLineDash([]);
       }
       if (P.truth) for (const e of R.last.em) if (e.n > 0.1 * P.photons) { o.ctx.strokeStyle = css('--truth'); o.ctx.beginPath(); o.ctx.arc(o.X(e.x), o.Y(e.y), 7 * dpr, 0, 2 * Math.PI); o.ctx.stroke(); }
+      if (P.roi) {   // the window each fit uses: (2r+1) x (2r+1) pixels around every detected maximum
+        const h = (R.last.r + 0.5) * A;
+        o.ctx.lineWidth = 1.5 * dpr; o.ctx.strokeStyle = css('--warn');
+        for (const m of R.last.mx) {
+          const x0 = o.X((m.i + 0.5) * A - h), y0 = o.Y((m.j + 0.5) * A - h), sz = o.X((m.i + 0.5) * A + h) - x0;
+          o.ctx.strokeRect(x0, y0, sz, sz);
+        }
+        o.ctx.lineWidth = 2.2 * dpr;
+      }
       o.ctx.strokeStyle = css('--accent');
       for (const l of R.last.locs) { const X = o.X(l.x), Y = o.Y(l.y), k = 8 * dpr; o.ctx.beginPath(); o.ctx.moveTo(X - k, Y); o.ctx.lineTo(X + k, Y); o.ctx.moveTo(X, Y - k); o.ctx.lineTo(X, Y + k); o.ctx.stroke(); }
       scaleBar($('sbCam'), full, $('cCam'));
     }
-    const w = pixels($('cWF'), R.wide, reg);
+    // average photons per frame, on the same brightness scale as the camera (so brightness, background and sensitivity show)
+    const w = pixels($('cWF'), R.wide, reg, P.fs, Math.max(R.frames, 1));
     if (P.truth) truthDots(w);
     pairTags(w, reg); scaleBar($('sbWF'), reg, $('cWF'));
     const s = superRes($('cSR'), reg);
@@ -1309,9 +1389,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
   };
   function extraLines(d) {
     const out = [];
-    const sa = Math.sqrt(SIG * SIG + A * A / 12);
-    out.push(`<div class="m" style="font-size:16px">pixels: <i>σ<sub>a</sub></i><sup>2</sup> = <i>σ</i><sup>2</sup> + ${frac('<i>a</i><sup>2</sup>', '12')} → <i>σ<sub>a</sub></i> = <span class="v">${sa.toFixed(0)}</span> nm (<i>a</i> = ${v(A)} nm)</div>`);
-    const p = isFinite(live.prec) ? live.prec : SIG / Math.sqrt(P.photons);
+    const p = isFinite(live.prec) ? live.prec : S.mortensenLS(P.photons, P.bg, SIG, A);
     if (P.linker > 0) {
       const w = 2.355 * Math.sqrt(p * p + P.linker * P.linker / 2);
       out.push(`<div class="m" style="font-size:16px">label size: line FWHM ≈ 2.35 ${sqrt('<i>σ</i><sub>loc</sub><sup>2</sup> + <i>ℓ</i><sup>2</sup>/2')} = <span class="r">${w.toFixed(0)} nm</span> (<i>ℓ</i> = ${v(P.linker)} nm)</div>`);
@@ -1342,10 +1420,14 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
       `<div class="t">Diffraction limit · Lecture 4 slide 3, Tutorial 6 Q6</div>` +
       `<div class="m"><i>d</i> = ${frac('0.61 <i>λ</i>', 'NA')} = ${frac('0.61 · ' + v(LAMBDA), v(NA))} = <span class="r">${d.toFixed(0)} nm</span></div>` +
       `<div class="s">Spot width: FWHM = 2.35 · 0.21λ/NA = <b>${(2.355 * SIG).toFixed(0)} nm</b>. Lines closer than <b>${d.toFixed(0)} nm</b> merge, so only the 300 nm pair shows a gap.</div>`;
-    const N = P.photons, ideal = SIG / Math.sqrt(N);
+    const N = P.photons, sa = Math.sqrt(SIG * SIG + A * A / 12), sloc = S.mortensenLS(N, P.bg, SIG, A);
+    const sa2 = '<i>σ<sub>a</sub></i><sup>2</sup>', bgTerm = 8 * Math.PI * sa * sa * P.bg / (N * A * A);
     $('eqSR').innerHTML =
-      `<div class="t">Localization precision · Lecture 4, slides 4, 31, 34</div>` +
-      `<div class="m"><i>σ</i><sub>loc</sub> ≈ ${frac('<i>σ</i><sub>PSF</sub>', sqrt('<i>N</i>'))} = ${frac(v(SIG.toFixed(0)), sqrt(v(N)))} = <span class="r">${ideal.toFixed(1)} nm</span></div>` +
+      `<div class="t">Localization precision · Lecture 4, slide 34 · Mortensen et al. 2010</div>` +
+      `<div class="m">Var(<i>μ<sub>x</sub></i>) = ${frac(sa2, '<i>N</i>')} ( ${frac('16', '9')} + ${frac('8π ' + sa2 + '<i>b</i><sup>2</sup>', '<i>N a</i><sup>2</sup>')} )</div>` +
+      `<div class="m" style="font-size:16px">${sa2} = <i>σ</i><sup>2</sup> + ${frac('<i>a</i><sup>2</sup>', '12')} → <i>σ<sub>a</sub></i> = ${v(sa.toFixed(0))} nm</div>` +
+      `<div class="m"><i>σ</i><sub>loc</sub> = ${sqrt('Var')} = ${sqrt(frac(v(sa.toFixed(0)) + '<sup>2</sup>', v(N)) + ' (1.78 + ' + v(bgTerm.toFixed(2)) + ')')} = <span class="r">${sloc.toFixed(1)} nm</span></div>` +
+      `<div class="s"><i>σ</i> = std of the Gaussian PSF; <i>N</i> = signal photons; <i>b</i><sup>2</sup> = background photons per pixel; <i>a</i> = pixel size. σ<sub>PSF</sub>/√<i>N</i> = ${(SIG / Math.sqrt(N)).toFixed(1)} nm is only the scaling, not the real precision.</div>` +
       `<div class="s">With background and pixels the best possible (Cramér-Rao bound) is <b>${isFinite(live.crlb) ? live.crlb.toFixed(1) + ' nm' : '–'}</b>; the fits reach <b>${isFinite(live.prec) ? '±' + live.prec.toFixed(1) + ' nm' : '–'}</b>. ` +
       `${isFinite(live.prec) ? `That is ${Math.round(d / live.prec)}× smaller than <i>d</i>.` : ''}</div>` + extraLines(d);
   }
@@ -1368,16 +1450,20 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
   }
   function prerun(n) {
     busy = true; let done = 0;
+    let k = 0;
     const chunk = () => {
       const t0 = performance.now();
       while (done < n && performance.now() - t0 < 30) { step(); done++; }
-      if (done < n) requestAnimationFrame(chunk); else { busy = false; draw(); }
+      // redraw while the frames build up, so the change is visible straight away
+      if (done < n) { if (++k % 3 === 0) draw(); requestAnimationFrame(chunk); } else { busy = false; draw(); }
     };
     requestAnimationFrame(chunk);
   }
+  let stepAcc = 0;   // fractional speeds: Slow = 1/60 frame per animation tick, i.e. about one frame per second on a 60 Hz screen
   function loop(ts) {
     if (playing && !busy && !document.hidden) {
-      for (let i = 0; i < P.speed; i++) step();
+      stepAcc += P.speed;
+      while (stepAcc >= 1) { step(); stepAcc -= 1; }
       if (ts - lastDraw > 50) { draw(); lastDraw = ts; }
     }
     requestAnimationFrame(loop);
@@ -1386,10 +1472,21 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     $('fFwhm').textContent = (2.355 * SIG).toFixed(0);
     $('photons').value = logInv(P.photons); $('active').value = P.active; $('bg').value = P.bg; outputs();
     $('photons').addEventListener('input', () => { P.photons = logMap(+$('photons').value); outputs(); formulas(); });
+    // on release, start the averaging again so the Normal microscope shows the new setting straight away
+    $('photons').addEventListener('change', () => { reset(); draw(); });
     $('active').addEventListener('input', () => { P.active = +$('active').value; R.bl.configure(1.5, fractionOn(), 0); outputs(); });
     $('bg').addEventListener('input', () => { P.bg = +$('bg').value; R.B = S.backgroundMap(W, W, A, P.bg, 'uniform'); outputs(); formulas(); });
+    $('bg').addEventListener('change', () => { reset(); draw(); });
+    const showDist = () => { const v = P.dist; $('dist-o').textContent = v === 0 ? 'none' : (v < 0 ? 'barrel ' : 'pincushion ') + Math.abs(v); };
+    $('dist').addEventListener('input', () => { P.dist = +$('dist').value; showDist(); });
+    $('dist').addEventListener('change', () => { reset(); draw(); });
+    showDist();
+    const showSens = () => { $('sens-o').textContent = P.fs + ' ph'; };
+    $('sens').addEventListener('input', () => { P.fs = sensMap(+$('sens').value); showSens(); draw(); });
+    $('sens').addEventListener('change', () => { reset(); draw(); });
+    P.fs = sensMap(+$('sens').value); showSens();
     $('play').addEventListener('click', () => setPlay(!playing));
-    $('reset').addEventListener('click', () => { reset(); setPlay(true); draw(); });
+    $('reset').addEventListener('click', () => { reset(); setPlay(false); draw(); });
     seg('speed', 'speed');
     seg('zoom', 'zoom', draw);
     // microscope: wavelength changes the PSF (restart), fit method changes the estimator (restart for a clean comparison)
@@ -1397,19 +1494,19 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
       P.lambda = +bt.dataset.v; LAMBDA = P.lambda; optics();
       document.querySelectorAll('#lambda button').forEach(x => x.setAttribute('aria-pressed', x === bt ? 'true' : 'false'));
       $('fFwhm').textContent = (2.355 * SIG).toFixed(0); $('fLam').textContent = LAMBDA;
-      reset(); formulas(); prerun(400);
+      reset(); formulas(); draw();
     }));
     const segReset = (id, key, apply) => document.querySelectorAll('#' + id + ' button').forEach(bt => bt.addEventListener('click', () => {
       P[key] = +bt.dataset.v;
       document.querySelectorAll('#' + id + ' button').forEach(x => x.setAttribute('aria-pressed', x === bt ? 'true' : 'false'));
-      apply(); reset(); formulas(); prerun(400);
+      apply(); reset(); formulas(); draw();
     }));
     segReset('pixel', 'pixel', () => { A = P.pixel; optics(); $('fPix').textContent = A; });
     segReset('na', 'na', () => { NA = P.na; optics(); $('fFwhm').textContent = (2.355 * SIG).toFixed(0); $('fNA').textContent = NA; });
     segReset('read', 'read', () => { READ = P.read; });
     const sliderReset = (id, key, fmt, apply) => {
       $(id).addEventListener('input', () => { P[key] = +$(id).value; $(id + '-o').textContent = fmt(P[key]); formulas(); });
-      $(id).addEventListener('change', () => { apply(); reset(); formulas(); prerun(400); });
+      $(id).addEventListener('change', () => { apply(); reset(); formulas(); draw(); });
     };
     sliderReset('linker', 'linker', x => x + ' nm', relabel);
     sliderReset('density', 'density', x => x + ' /µm', relabel);
@@ -1420,9 +1517,10 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
       P[key] = bt.dataset.v;
       document.querySelectorAll('#' + id + ' button').forEach(x => x.setAttribute('aria-pressed', x === bt ? 'true' : 'false'));
       document.querySelectorAll('#solver button').forEach(x => { x.disabled = P.method === 'cog'; });
-      reset(); formulas(); prerun(400);
+      setPlay(false); reset(); formulas(); draw();
     }));
     segStr('method', 'method'); segStr('solver', 'solver'); segStr('psf', 'psf');
+    $('roi').addEventListener('change', () => { P.roi = $('roi').checked; draw(); });
     $('truth').addEventListener('change', () => { P.truth = $('truth').checked; draw(); });
     document.addEventListener('keydown', e => {
       if (e.target.closest('input')) return;
@@ -1439,7 +1537,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     let rz = 0;
     new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (R) { R.sr = null; draw(); } }); }).observe(document.body);
     reset();
-    prerun(800);            // open with an image already built up
+    draw();                 // open blank: nothing runs until Start is pressed
     requestAnimationFrame(loop);
     window.STORMSIMPLE = { P, run(n) { for (let i = 0; i < n; i++) step(); draw(); }, get R() { return R; }, reset };
   }
