@@ -62,8 +62,8 @@ figcaption .arrow { color: var(--accent); font-weight: 700; }
 .eq .s { font-size: 13px; color: var(--muted); }
 .eq .s b { color: var(--fg); font-family: var(--f-mono); font-weight: 600; }
 .hat { position: relative; display: inline-block; } .hat::after { content: "^"; position: absolute; left: 0.12em; right: 0; top: -0.35em; text-align: center; font-style: normal; font-size: 0.85em; }
-.sqrt { white-space: nowrap; }
-.sqrt > span { border-top: 1.3px solid currentColor; padding: 0 2px; }
+.sqrt { white-space: nowrap; display: inline-block; line-height: 1.3; }
+.sqrt > span { display: inline-block; border-top: 1.3px solid currentColor; padding: 3px 3px 0; margin-top: 2px; line-height: 1.3; vertical-align: top; }
 .frac { display: inline-grid; vertical-align: middle; text-align: center; font-size: .9em; line-height: 1.1; }
 .frac > span:first-child { border-bottom: 1.3px solid currentColor; padding: 0 3px; }
 
@@ -220,7 +220,8 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
         </div></div>
       <div class="row"><span class="lbl">Camera noise</span>
         <div class="seg" id="read" role="group" aria-label="Camera read noise">
-          <button type="button" data-v="1" aria-pressed="true">Low (1 e⁻)</button>
+          <button type="button" data-v="0" aria-pressed="true">None (0 e⁻)</button>
+          <button type="button" data-v="1" aria-pressed="false">Low (1 e⁻)</button>
           <button type="button" data-v="6" aria-pressed="false">High (6 e⁻)</button>
         </div></div>
     </div>
@@ -245,6 +246,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     <div class="group grow">
       <div class="t">Camera distortion</div>
       <label class="sl" for="dist"><span>Radial distortion</span><input type="range" id="dist" min="-100" max="100" step="1" value="0"><output id="dist-o"></output></label>
+      <label class="check" for="correct"><input type="checkbox" id="correct"><span>Correct the distortion (calibrated camera)</span></label>
     </div>
   </div>
 
@@ -1115,7 +1117,8 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
       const est = estimate(y, roi, opts.method, opts);
       const lim = (r + 0.5) * a;
       const valid = isFinite(est.x) && isFinite(est.y) &&
-        Math.abs(est.x - roi.cx) <= lim && Math.abs(est.y - roi.cy) <= lim && est.N > 0;
+        Math.abs(est.x - roi.cx) <= lim && Math.abs(est.y - roi.cy) <= lim && est.N > 0 &&
+        est.converged && (!opts.fitSigma || Math.abs(est.s - opts.s0) <= 0.5 * opts.s0);   // reject unconverged fits and implausible widths (fits to noise between spots)
       if (!valid) continue;
       const pFor = [est.x, est.y, Math.max(est.N, 1), Math.max(est.b, 0), est.s];
       const c = crlb(pFor, roi, opts.readVar, opts.method === 'cog' ? false : opts.fitSigma);
@@ -1162,7 +1165,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
   const $ = id => document.getElementById(id);
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
-  let NA = 1.4, A = 100, W = FOV / A, READ = 1, RR = 3;   // NA, pixel size (nm), pixels per side, read noise (e-), ROI half-width (px)
+  let NA = 1.4, A = 100, W = FOV / A, READ = 0, RR = 3;   // NA, pixel size (nm), pixels per side, read noise (e-), ROI half-width (px)
   let LAMBDA = 670, SIG = 0.21 * LAMBDA / NA;           // Gaussian approximation of the Airy PSF
   function optics() { SIG = 0.21 * LAMBDA / NA; W = FOV / A; RR = Math.min(6, Math.max(2, Math.ceil(2.5 * SIG / A))); }
   const logMap = v => Math.round(100 * Math.pow(10, v / 50)), logInv = N => Math.round(50 * Math.log10(N / 100));
@@ -1188,7 +1191,18 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     const f = 1 + k * (dx * dx + dy * dy) / (c * c), g = 2 * k / (c * c);
     return [f + g * dx * dx, g * dx * dy, g * dx * dy, f + g * dy * dy];
   }
-  const P = { dist: 0, fs: 1000, photons: 3000, active: 5, bg: 5, speed: 8, zoom: 0, truth: false, roi: true, lambda: 670, method: 'mle', solver: 'lm', psf: 'gauss', na: 1.4, pixel: 100, read: 1, linker: 0, density: 60, drift: 0 };
+  // Correction (calibrated camera): invert the distortion by fixed-point iteration and
+  // map each detected centre back to where the molecule really is.
+  function undistort(x, y) {
+    const c = FOV / 2, k = P.dist / 500, dx0 = x - c, dy0 = y - c;
+    let dx = dx0, dy = dy0;
+    for (let it = 0; it < 30; it++) {
+      const f = 1 + k * (dx * dx + dy * dy) / (c * c);
+      dx = dx0 / f; dy = dy0 / f;
+    }
+    return [c + dx, c + dy];
+  }
+  const P = { dist: 0, correct: false, fs: 1000, photons: 3000, active: 5, bg: 5, speed: 8, zoom: 0, truth: false, roi: true, lambda: 670, method: 'mle', solver: 'lm', psf: 'gauss', na: 1.4, pixel: 100, read: 0, linker: 0, density: 60, drift: 0 };
   const ZOOMS = [[0, 0, FOV], [2500 - 450, 3200 - 450, 900], [3950 - 300, 3200 - 300, 600], [5350 - 200, 3200 - 200, 400]];
   const PAIRS = [[1000, 300], [2500, 150], [3950, 80], [5350, 40]];
 
@@ -1209,7 +1223,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     const on = R.bl.step();
     // sample drift: the whole sample moves by P.drift nm per 1000 frames (direction 0.8, 0.6)
     const dr = P.drift * R.frames / 1000, ddx = 0.8 * dr, ddy = 0.6 * dr;
-    const em = on.map(o => ({ x: R.bl.m[o.idx].x + ddx, y: R.bl.m[o.idx].y + ddy, n: P.photons * o.frac }));
+    const em = on.map(o => ({ x: R.bl.m[o.idx].x + ddx, y: R.bl.m[o.idx].y + ddy, tx: R.bl.m[o.idx].tx + ddx, ty: R.bl.m[o.idx].ty + ddy, n: P.photons * o.frac }));
     const shape = P.psf === 'airy' ? { type: 'airy', lambda: LAMBDA, NA } : P.psf === 'ellip' ? { type: 'ellip', e: 1.4 } : { type: 'gauss' };
     // the camera records the distorted positions; the truth (em) stays where the molecules really are
     const cam = em.map(e => { const [x, y] = distort(e.x, e.y); return { x, y, n: e.n, J: distortJ(e.x, e.y) }; });
@@ -1223,16 +1237,18 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     const t0 = performance.now();
     const locs = S.localizeFrame(seen, W, W, A, mx, { roiR: RR, method: P.method, solver: P.solver, s0: SIG, fitSigma: true, readVar: READ * READ });
     const fitMs = performance.now() - t0;
+    if (P.correct && P.dist !== 0) for (const l of locs) { [l.x, l.y] = undistort(l.x, l.y); }
     let its = 0, nconv = 0; for (const l of locs) { its += l.iters || 0; if (l.conv) nconv++; }
     // score against the truth (away from the edges)
     const inside = p => p.x > 400 && p.x < FOV - 400 && p.y > 400 && p.y < FOV - 400;
-    const truth = em.filter(e => e.n >= 1 && inside(e));
+    // scoring is against the molecule (target) position, not the fluorophore
+    const truth = em.filter(e => e.n >= 1 && inside({ x: e.tx, y: e.ty })).map(e => ({ x: e.tx, y: e.ty, n: e.n, fx: e.x, fy: e.y }));
     const m = S.matchFrame(locs.filter(inside), truth, 150);
     let found = 0, total = 0;
     truth.forEach((e, b) => { if (e.n >= 0.25 * P.photons) { total++; if (m.usedT[b]) found++; } });
     let wrong = 0;
     for (const l of locs) {
-      let d = Infinity; for (const e of em) d = Math.min(d, Math.hypot(e.x - l.x, e.y - l.y));
+      let d = Infinity; for (const e of em) d = Math.min(d, Math.hypot(e.tx - l.x, e.ty - l.y));
       if (d > 50) wrong++;
       R.locs.push(l); R.fresh.push(l);
     }
@@ -1240,7 +1256,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     const errs = [], crl = [], nph = [];
     for (const t of m.tp) {
       if (t.truth.n < 0.25 * P.photons) continue;
-      const c = S.crlb([t.truth.x, t.truth.y, t.truth.n, P.bg, SIG], S.makeROI((t.loc.i + 0.5) * A, (t.loc.j + 0.5) * A, RR, A), READ * READ, true);
+      const c = S.crlb([t.truth.fx, t.truth.fy, t.truth.n, P.bg, SIG], S.makeROI((t.loc.i + 0.5) * A, (t.loc.j + 0.5) * A, RR, A), READ * READ, true);
       if (!c) continue;
       errs.push(t.dx); crl.push(c.x * c.x); nph.push(t.truth.n);
     }
@@ -1274,7 +1290,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     const row = v => Math.min(W - 1, Math.max(0, Math.floor((reg[1] + (v + .5) * px) / A)));
     for (let u = 0; u < n; u++) idx[u] = col(u);
     if (fixed) { lo = 0; hi = fixed; }   // fixed brightness scale: brightness and background change the picture itself
-    else for (let v = 0; v < n; v += 3) { const j = row(v); for (let u = 0; u < n; u += 3) { const val = data[j * W + idx[u]]; if (val < lo) lo = val; if (val > hi) hi = val; } }
+    else for (let v = 0; v < n; v += 3) { const j = row(v); for (let u = 0; u < n; u += 3) { const val = data[j * W + idx[u]] / div; if (val < lo) lo = val; if (val > hi) hi = val; } }
     const span = Math.max(hi - lo, 1e-9);
     for (let v = 0; v < n; v++) {
       const j = row(v);
@@ -1316,7 +1332,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
   function truthDots(o) {
     const dpr = DPR(), rr = Math.max(1.2 * dpr, 2.5 / (o.n ? 1 : 1));
     o.ctx.fillStyle = css('--truth'); o.ctx.globalAlpha = 0.55;
-    for (const l of labels) { const X = o.X(l.x), Y = o.Y(l.y); if (X > -2 && Y > -2 && X < o.n + 2 && Y < o.n + 2) o.ctx.fillRect(X - rr / 2, Y - rr / 2, rr, rr); }
+    for (const l of labels) { const X = o.X(l.tx), Y = o.Y(l.ty); if (X > -2 && Y > -2 && X < o.n + 2 && Y < o.n + 2) o.ctx.fillRect(X - rr / 2, Y - rr / 2, rr, rr); }
     o.ctx.globalAlpha = 1;
   }
   function scaleBar(el, reg, cv) {
@@ -1334,7 +1350,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
         o.ctx.setLineDash([5 * dpr, 4 * dpr]); o.ctx.strokeStyle = 'rgba(255,255,255,.9)';
         o.ctx.strokeRect(o.X(reg[0] + reg[2] / 2) - sz / 2, o.Y(reg[1] + reg[2] / 2) - sz / 2, sz, sz); o.ctx.setLineDash([]);
       }
-      if (P.truth) for (const e of R.last.em) if (e.n > 0.1 * P.photons) { o.ctx.strokeStyle = css('--truth'); o.ctx.beginPath(); o.ctx.arc(o.X(e.x), o.Y(e.y), 7 * dpr, 0, 2 * Math.PI); o.ctx.stroke(); }
+      if (P.truth) for (const e of R.last.em) if (e.n > 0.1 * P.photons) { o.ctx.strokeStyle = css('--truth'); o.ctx.beginPath(); o.ctx.arc(o.X(e.tx), o.Y(e.ty), 7 * dpr, 0, 2 * Math.PI); o.ctx.stroke(); }
       if (P.roi) {   // the window each fit uses: (2r+1) x (2r+1) pixels around every detected maximum
         const h = (R.last.r + 0.5) * A;
         o.ctx.lineWidth = 1.5 * dpr; o.ctx.strokeStyle = css('--warn');
@@ -1349,7 +1365,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
       scaleBar($('sbCam'), full, $('cCam'));
     }
     // average photons per frame, on the same brightness scale as the camera (so brightness, background and sensitivity show)
-    const w = pixels($('cWF'), R.wide, reg, P.fs, Math.max(R.frames, 1));
+    const w = pixels($('cWF'), R.wide, reg, 0, Math.max(R.frames, 1));   // adaptive grey range: stretched to this view's min and max
     if (P.truth) truthDots(w);
     pairTags(w, reg); scaleBar($('sbWF'), reg, $('cWF'));
     const s = superRes($('cSR'), reg);
@@ -1476,6 +1492,7 @@ footer button { border: 0; background: none; color: var(--muted); text-decoratio
     const showDist = () => { const v = P.dist; $('dist-o').textContent = v === 0 ? 'none' : (v < 0 ? 'barrel ' : 'pincushion ') + Math.abs(v); };
     $('dist').addEventListener('input', () => { P.dist = +$('dist').value; showDist(); });
     $('dist').addEventListener('change', () => { reset(); draw(); });
+    $('correct').addEventListener('change', () => { P.correct = $('correct').checked; reset(); draw(); });
     showDist();
     const showSens = () => { $('sens-o').textContent = P.fs + ' ph'; };
     $('sens').addEventListener('input', () => { P.fs = sensMap(+$('sens').value); showSens(); draw(); });
